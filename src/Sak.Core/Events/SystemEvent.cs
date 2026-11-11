@@ -10,12 +10,16 @@ namespace Sak.Core.Events;
 public abstract record SystemEvent(DateTime TimestampUtc, ProcessKey Process);
 
 /// <summary>Запуск процесса.</summary>
-public sealed record ProcessStartedEvent(DateTime TimestampUtc, ProcessInstance Instance)
+/// <param name="AlreadyRunning">
+/// Процесс работал до начала наблюдения и обнаружен при перечислении (rundown), а не в момент запуска.
+/// </param>
+public sealed record ProcessStartedEvent(DateTime TimestampUtc, ProcessInstance Instance, bool AlreadyRunning = false)
     : SystemEvent(TimestampUtc, Instance.Key);
 
 /// <summary>Завершение процесса.</summary>
-public sealed record ProcessStoppedEvent(DateTime TimestampUtc, ProcessKey Process, int? ExitCode)
-    : SystemEvent(TimestampUtc, Process);
+/// <param name="Instance">Завершённый экземпляр с заполненными временем и кодом завершения.</param>
+public sealed record ProcessStoppedEvent(DateTime TimestampUtc, ProcessInstance Instance)
+    : SystemEvent(TimestampUtc, Instance.Key);
 
 /// <summary>Операция с файлом (ТЗ, FS-01).</summary>
 /// <param name="Path">Нормализованный путь (<c>C:\…</c>).</param>

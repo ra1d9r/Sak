@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.Text;
+using Sak.Cli.Probe;
 
 namespace Sak.Cli;
 
@@ -6,9 +8,11 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        Console.OutputEncoding = Encoding.UTF8;
+
         var root = new RootCommand("Sak — мониторинг активности программ Windows");
 
-        root.Subcommands.Add(NotImplemented("probe", "Живой поток событий процессов, файлов и реестра (нужны права администратора)"));
+        root.Subcommands.Add(ProbeCommand.Create());
         root.Subcommands.Add(NotImplemented("run", "Запустить программу в сессии наблюдения"));
         root.Subcommands.Add(NotImplemented("sessions", "Список сессий"));
         root.Subcommands.Add(NotImplemented("report", "Отчёт по сессии"));
