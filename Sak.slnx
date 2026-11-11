@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sak.Cli/Sak.Cli.csproj" />
+    <Project Path="src/Sak.Collectors/Sak.Collectors.csproj" />
+    <Project Path="src/Sak.Core/Sak.Core.csproj" />
+    <Project Path="src/Sak.HookBridge/Sak.HookBridge.csproj" />
+    <Project Path="src/Sak.Service/Sak.Service.csproj" />
+    <Project Path="src/Sak.Storage/Sak.Storage.csproj" />
+    <Project Path="src/Sak.UI/Sak.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sak.Tests/Sak.Tests.csproj" />
+  </Folder>
+</Solution>

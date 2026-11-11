@@ -1,0 +1,39 @@
+# Сборка
+bin/
+obj/
+artifacts/
+publish/
+*.user
+*.suo
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.swp
+
+# Тесты и покрытие
+TestResults/
+coverage*/
+*.coverage
+
+# Данные Sak при локальном запуске
+*.db
+*.db-shm
+*.db-wal
+*.jsonl
+*.etl
+
+# Claude: инструкции, настройки, локальные файлы
+CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.md
+.claude/
+.mcp.json
+
+# Документы (концепция, ТЗ, план, журнал решений) — только локально
+docs/
+
+# Прочее
+.DS_Store
+Thumbs.db

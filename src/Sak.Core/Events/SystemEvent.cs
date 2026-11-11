@@ -1,0 +1,60 @@
+using Sak.Core.Processes;
+
+namespace Sak.Core.Events;
+
+/// <summary>
+/// Базовый тип события, полученного от системы.
+/// </summary>
+/// <param name="TimestampUtc">Время события (UTC).</param>
+/// <param name="Process">Экземпляр процесса, который выполнил действие.</param>
+public abstract record SystemEvent(DateTime TimestampUtc, ProcessKey Process);
+
+/// <summary>Запуск процесса.</summary>
+public sealed record ProcessStartedEvent(DateTime TimestampUtc, ProcessInstance Instance)
+    : SystemEvent(TimestampUtc, Instance.Key);
+
+/// <summary>Завершение процесса.</summary>
+public sealed record ProcessStoppedEvent(DateTime TimestampUtc, ProcessKey Process, int? ExitCode)
+    : SystemEvent(TimestampUtc, Process);
+
+/// <summary>Операция с файлом (ТЗ, FS-01).</summary>
+/// <param name="Path">Нормализованный путь (<c>C:\…</c>).</param>
+/// <param name="RawPath">Путь в исходном виде, как его отдал источник (<c>\Device\HarddiskVolume3\…</c>).</param>
+/// <param name="NewPath">Новый нормализованный путь для переименования; иначе <c>null</c>.</param>
+public sealed record FileEvent(
+    DateTime TimestampUtc,
+    ProcessKey Process,
+    FileOperation Operation,
+    string Path,
+    string RawPath,
+    string? NewPath = null)
+    : SystemEvent(TimestampUtc, Process);
+
+/// <summary>Операция с реестром (ТЗ, SYS-01).</summary>
+/// <param name="KeyPath">Нормализованный путь ключа (<c>HKLM\…</c>, <c>HKCU\…</c>).</param>
+/// <param name="RawKeyPath">Путь в исходном виде (<c>\REGISTRY\MACHINE\…</c>).</param>
+/// <param name="ValueName">Имя значения для операций со значениями; иначе <c>null</c>.</param>
+public sealed record RegistryEvent(
+    DateTime TimestampUtc,
+    ProcessKey Process,
+    RegistryOperation Operation,
+    string KeyPath,
+    string RawKeyPath,
+    string? ValueName = null)
+    : SystemEvent(TimestampUtc, Process);
+
+public enum FileOperation
+{
+    Create,
+    Write,
+    Rename,
+    Delete,
+}
+
+public enum RegistryOperation
+{
+    CreateKey,
+    DeleteKey,
+    SetValue,
+    DeleteValue,
+}

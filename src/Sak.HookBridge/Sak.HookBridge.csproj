@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Sak.HookBridge</RootNamespace>
+    <AssemblyName>sak-hook</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sak.Core\Sak.Core.csproj" />
+  </ItemGroup>
+
+</Project>
