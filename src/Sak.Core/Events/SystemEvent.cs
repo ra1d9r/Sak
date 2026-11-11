@@ -24,14 +24,16 @@ public sealed record ProcessStoppedEvent(DateTime TimestampUtc, ProcessInstance 
 /// <summary>Операция с файлом (ТЗ, FS-01).</summary>
 /// <param name="Path">Нормализованный путь (<c>C:\…</c>).</param>
 /// <param name="RawPath">Путь в исходном виде, как его отдал источник (<c>\Device\HarddiskVolume3\…</c>).</param>
-/// <param name="NewPath">Новый нормализованный путь для переименования; иначе <c>null</c>.</param>
+/// <param name="NewPath">Новый нормализованный путь для переименования; <c>null</c>, если источник его не сообщает.</param>
+/// <param name="IsDirectory">Операция с папкой, а не с файлом.</param>
 public sealed record FileEvent(
     DateTime TimestampUtc,
     ProcessKey Process,
     FileOperation Operation,
     string Path,
     string RawPath,
-    string? NewPath = null)
+    string? NewPath = null,
+    bool IsDirectory = false)
     : SystemEvent(TimestampUtc, Process);
 
 /// <summary>Операция с реестром (ТЗ, SYS-01).</summary>

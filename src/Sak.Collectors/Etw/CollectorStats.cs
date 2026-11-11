@@ -15,8 +15,40 @@ public sealed class CollectorStats
     private long _startSkewTotalTicks;
     private long _startSkewSamples;
     private long _startSkewMaxTicks;
+    private long _fileEvents;
+    private long _registryEvents;
+    private long _coalesced;
+    private long _selfEvents;
+    private long _unattributedEvents;
+    private long _unnamedFileEvents;
+    private long _unnamedRegistryEvents;
+    private long _registryKeyRundown;
+
+    /// <summary>Имена ключей, полученные из перечисления KCB при начале наблюдения.</summary>
+    public long RegistryKeyRundown => Volatile.Read(ref _registryKeyRundown);
 
     public long ProcessesStarted => Volatile.Read(ref _processesStarted);
+
+    /// <summary>Переданные файловые события (после схлопывания повторов).</summary>
+    public long FileEvents => Volatile.Read(ref _fileEvents);
+
+    /// <summary>Переданные события реестра (после схлопывания повторов).</summary>
+    public long RegistryEvents => Volatile.Read(ref _registryEvents);
+
+    /// <summary>Повторы, отброшенные схлопыванием.</summary>
+    public long CoalescedEvents => Volatile.Read(ref _coalesced);
+
+    /// <summary>События собственного процесса сборщика, отброшенные.</summary>
+    public long SelfEvents => Volatile.Read(ref _selfEvents);
+
+    /// <summary>События процессов, которых нет в таблице: их не удалось привязать к экземпляру.</summary>
+    public long UnattributedEvents => Volatile.Read(ref _unattributedEvents);
+
+    /// <summary>Записи в файлы, имя которых ETW не сообщил.</summary>
+    public long UnnamedFileEvents => Volatile.Read(ref _unnamedFileEvents);
+
+    /// <summary>События реестра, имя ключа которых неизвестно (ключ открыт до начала наблюдения).</summary>
+    public long UnnamedRegistryEvents => Volatile.Read(ref _unnamedRegistryEvents);
 
     public long ProcessesStopped => Volatile.Read(ref _processesStopped);
 
@@ -52,6 +84,22 @@ public sealed class CollectorStats
 
     internal void CreationTime(bool fromKernel) =>
         Interlocked.Increment(ref fromKernel ? ref _creationTimeFromKernel : ref _creationTimeFromEvent);
+
+    internal void FileEvent() => Interlocked.Increment(ref _fileEvents);
+
+    internal void RegistryEvent() => Interlocked.Increment(ref _registryEvents);
+
+    internal void Coalesced() => Interlocked.Increment(ref _coalesced);
+
+    internal void SelfEvent() => Interlocked.Increment(ref _selfEvents);
+
+    internal void UnattributedEvent() => Interlocked.Increment(ref _unattributedEvents);
+
+    internal void UnnamedFileEvent() => Interlocked.Increment(ref _unnamedFileEvents);
+
+    internal void UnnamedRegistryEvent() => Interlocked.Increment(ref _unnamedRegistryEvents);
+
+    internal void RegistryKeyFromRundown() => Interlocked.Increment(ref _registryKeyRundown);
 
     internal void StartSkew(TimeSpan skew)
     {

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
+using Sak.Collectors.Files;
 using Sak.Collectors.Native;
 using Sak.Collectors.Processes;
 using Sak.Core.Events;
@@ -10,7 +11,7 @@ using Sak.Core.Processes;
 namespace Sak.Collectors.Etw;
 
 /// <summary>
-/// Сборщик событий ядра через ETW: запуск и завершение процессов (ТЗ, PRC-02…05).
+/// Сборщик событий ядра через ETW: процессы, файлы и реестр (ТЗ, PRC-02…05, FS-01, SYS-01).
 /// Требует прав администратора.
 /// </summary>
 /// <remarks>
@@ -18,22 +19,30 @@ namespace Sak.Collectors.Etw;
 /// в <see cref="IEventSink"/> из этого же потока.
 /// Сессия ETW с тем же именем, оставшаяся от аварийно завершённого запуска,
 /// останавливается и создаётся заново при создании сборщика.
+/// События собственного процесса не собираются, иначе вывод самого сборщика
+/// порождал бы новые события.
 /// </remarks>
-public sealed class EtwKernelCollector : IDisposable
+public sealed partial class EtwKernelCollector : IDisposable
 {
     public const string DefaultSessionName = "Sak-Kernel";
 
     private readonly IEventSink _sink;
+    private readonly EtwCollectorOptions _options;
     private readonly TraceEventSession _session;
     private readonly ProcessTable _processes = new();
+    private readonly EventCoalescer _coalescer;
+    private readonly PendingFileOperations _pendingFiles = new(ttl: TimeSpan.FromSeconds(30));
+    private readonly int _selfPid = Environment.ProcessId;
     private int _eventsLost;
 
-    public EtwKernelCollector(IEventSink sink, string sessionName = DefaultSessionName)
+    public EtwKernelCollector(IEventSink sink, string sessionName = DefaultSessionName, EtwCollectorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionName);
 
         _sink = sink;
+        _options = options ?? EtwCollectorOptions.Default;
+        _coalescer = new EventCoalescer(_options.CoalesceWindow);
         _session = new TraceEventSession(sessionName, TraceEventSessionOptions.Create) { StopOnDispose = true };
     }
 
@@ -61,12 +70,37 @@ public sealed class EtwKernelCollector : IDisposable
     /// <summary>Запускает сбор и блокирует поток до вызова <see cref="Stop"/>.</summary>
     public void Run()
     {
-        _session.EnableKernelProvider(KernelTraceEventParser.Keywords.Process);
+        var keywords = KernelTraceEventParser.Keywords.Process;
+        if (_options.Files)
+        {
+            // FileIOInit — начало операций (открытие, запись, удаление), FileIO — их завершение
+            // с кодом результата, DiskFileIO — имена файлов, открытых до начала наблюдения.
+            keywords |= KernelTraceEventParser.Keywords.FileIOInit
+                | KernelTraceEventParser.Keywords.FileIO
+                | KernelTraceEventParser.Keywords.DiskFileIO;
+        }
+
+        if (_options.Registry)
+        {
+            keywords |= KernelTraceEventParser.Keywords.Registry;
+        }
+
+        _session.EnableKernelProvider(keywords);
 
         var kernel = _session.Source.Kernel;
         kernel.ProcessDCStart += data => OnProcessStart(data, alreadyRunning: true);
         kernel.ProcessStart += data => OnProcessStart(data, alreadyRunning: false);
         kernel.ProcessStop += OnProcessStop;
+
+        if (_options.Files)
+        {
+            SubscribeFiles(kernel);
+        }
+
+        if (_options.Registry)
+        {
+            SubscribeRegistry(kernel);
+        }
 
         _session.Source.Process();
     }
@@ -90,6 +124,29 @@ public sealed class EtwKernelCollector : IDisposable
         {
             // Сессия уже остановлена — остаётся последнее снятое значение.
         }
+    }
+
+    /// <summary>
+    /// Находит экземпляр процесса, которому принадлежит событие. События собственного процесса
+    /// и процессов, неизвестных таблице, отбрасываются (с учётом в статистике).
+    /// </summary>
+    private bool TryResolveProcess(int pid, DateTime eventUtc, out ProcessKey key)
+    {
+        key = default;
+        if (pid == _selfPid)
+        {
+            Stats.SelfEvent();
+            return false;
+        }
+
+        if (!_processes.TryGetForEvent(pid, eventUtc, out var instance))
+        {
+            Stats.UnattributedEvent();
+            return false;
+        }
+
+        key = instance.Key;
+        return true;
     }
 
     private void OnProcessStart(ProcessTraceData data, bool alreadyRunning)

@@ -33,8 +33,41 @@ internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
                     ConsoleColor.DarkYellow,
                     string.Create(CultureInfo.InvariantCulture, $"{Name(stopped.Instance)} [{stopped.Instance.Pid}]  код={stopped.Instance.ExitCode}"));
                 break;
+
+            case FileEvent file:
+                Write(file.TimestampUtc, FileKind(file), ConsoleColor.Cyan, $"{file.Path}  ({Who(file.Process)})");
+                break;
+
+            case RegistryEvent registry:
+                var target = registry.ValueName is null ? registry.KeyPath : $"{registry.KeyPath}  [{registry.ValueName}]";
+                Write(registry.TimestampUtc, RegistryKind(registry.Operation), ConsoleColor.Magenta, $"{target}  ({Who(registry.Process)})");
+                break;
         }
     }
+
+    private static string FileKind(FileEvent file) => (file.Operation, file.IsDirectory) switch
+    {
+        (FileOperation.Create, true) => "ПАПКА+",
+        (FileOperation.Create, false) => "ФАЙЛ+",
+        (FileOperation.Write, _) => "ФАЙЛ~",
+        (FileOperation.Rename, _) => "ФАЙЛ→",
+        (FileOperation.Delete, _) => "ФАЙЛ×",
+        _ => "ФАЙЛ?",
+    };
+
+    private static string RegistryKind(RegistryOperation operation) => operation switch
+    {
+        RegistryOperation.SetValue => "РЕЕСТР=",
+        RegistryOperation.DeleteValue => "РЕЕСТР×",
+        RegistryOperation.DeleteKey => "КЛЮЧ×",
+        RegistryOperation.CreateKey => "КЛЮЧ+",
+        _ => "РЕЕСТР?",
+    };
+
+    private string Who(ProcessKey process) =>
+        _known.TryGetValue(process, out var instance)
+            ? string.Create(CultureInfo.InvariantCulture, $"{Name(instance)} [{instance.Pid}]")
+            : string.Create(CultureInfo.InvariantCulture, $"PID {process.Pid}");
 
     private string Describe(ProcessInstance instance)
     {
