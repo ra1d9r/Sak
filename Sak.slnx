@@ -8,7 +8,4 @@
     <Project Path="src/Sak.Storage/Sak.Storage.csproj" />
     <Project Path="src/Sak.UI/Sak.UI.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Sak.Tests/Sak.Tests.csproj" />
-  </Folder>
 </Solution>
