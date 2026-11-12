@@ -73,6 +73,12 @@ public sealed partial class EtwKernelCollector : IDisposable
     public CollectorStats Stats { get; } = new();
 
     /// <summary>
+    /// Вызывается из потока обработки событий для каждой записи в файл без имени (D-007)
+    /// с PID записавшего процесса — для отчёта замера.
+    /// </summary>
+    public Action<int>? UnnamedFileWrite { get; set; }
+
+    /// <summary>
     /// Число событий, потерянных ETW из-за переполнения буферов. После остановки сессии —
     /// последнее значение, снятое перед остановкой: у остановленной сессии счётчик недоступен.
     /// </summary>

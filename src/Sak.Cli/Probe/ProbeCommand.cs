@@ -46,6 +46,10 @@ internal static class ProbeCommand
             Description = "Запустить команду и показать только её дерево процессов и их события; "
                 + "наблюдение заканчивается, когда программа и все её потомки завершились",
         };
+        var attach = new Option<int?>("--attach")
+        {
+            Description = "Наблюдать за уже работающим процессом с этим PID и его потомками, запущенными за время наблюдения",
+        };
         var output = new Option<FileInfo?>("--out")
         {
             Description = "Записывать поток событий в файл JSON Lines",
@@ -53,6 +57,15 @@ internal static class ProbeCommand
         var stats = new Option<bool>("--stats")
         {
             Description = "Вместо потока событий — статистика раз в секунду: события в секунду по видам, потери, нагрузка Sak",
+        };
+
+        var report = new Option<FileInfo?>("--report")
+        {
+            Description = "В конце записать отчёт замера (JSON): нагрузка Sak, события в секунду, потери, доля процесса System, изменённые файлы",
+        };
+        var label = new Option<string?>("--label")
+        {
+            Description = "Название замера в отчёте",
         };
 
         var command = new Command("probe", "Живой поток событий процессов, файлов и реестра (нужны права администратора)")
@@ -63,8 +76,11 @@ internal static class ProbeCommand
             noRegistry,
             tree,
             run,
+            attach,
             output,
             stats,
+            report,
+            label,
         };
         command.SetAction(result =>
         {
@@ -73,8 +89,11 @@ internal static class ProbeCommand
                 result.GetValue(duration),
                 result.GetValue(tree),
                 result.GetValue(run),
+                result.GetValue(attach),
                 result.GetValue(output)?.FullName,
                 result.GetValue(stats),
+                result.GetValue(report)?.FullName,
+                result.GetValue(label),
                 new EtwCollectorOptions
                 {
                     Files = !result.GetValue(noFiles),
@@ -99,7 +118,27 @@ internal static class ProbeCommand
             return 1;
         }
 
-        var view = new ProbeView(settings.ShowExisting, settings.Run is null ? null : Environment.ProcessId);
+        if (settings.Run is not null && settings.AttachPid is not null)
+        {
+            Console.Error.WriteLine("sak probe: --run и --attach вместе не используются.");
+            return 1;
+        }
+
+        Process? attached = null;
+        if (settings.AttachPid is { } attachPid)
+        {
+            try
+            {
+                attached = Process.GetProcessById(attachPid);
+            }
+            catch (ArgumentException)
+            {
+                Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture, $"sak probe: процесса с PID {attachPid} нет."));
+                return 1;
+            }
+        }
+
+        var view = new ProbeView(settings.ShowExisting, settings.Run is null ? null : Environment.ProcessId, settings.AttachPid);
         var outputs = new List<IProbeOutput>();
         if (!settings.Stats)
         {
@@ -112,8 +151,17 @@ internal static class ProbeCommand
             outputs.Add(jsonl);
         }
 
-        var counters = settings.Stats ? new EventCounters() : null;
-        using var collector = new EtwKernelCollector(new ProbeSink(view, outputs, counters), "Sak-Probe", settings.Collector);
+        var counters = settings.Stats || settings.ReportPath is not null ? new EventCounters() : null;
+        EtwKernelCollector? created = null;
+        using var report = settings.ReportPath is null
+            ? null
+            : new ProbeReport(counters!, () => created?.EventsLost ?? 0, Environment.CurrentDirectory);
+        using var collector = new EtwKernelCollector(new ProbeSink(view, outputs, counters, report), "Sak-Probe", settings.Collector);
+        created = collector;
+        if (report is not null)
+        {
+            collector.UnnamedFileWrite = report.ObserveUnnamedWrite;
+        }
         if (settings.OutPath is not null)
         {
             collector.ExcludeOwnFile(settings.OutPath);
@@ -131,17 +179,20 @@ internal static class ProbeCommand
             : null;
 
         var categories = string.Join(", ", new[] { "процессы", settings.Collector.Files ? "файлы" : null, settings.Collector.Registry ? "реестр" : null }.OfType<string>());
-        Console.WriteLine(settings.Run is null
-            ? $"Sak probe: наблюдение ({categories}). Ctrl+C — остановка."
-            : $"Sak probe: наблюдение за «{settings.Run}» ({categories}). Ctrl+C — остановка.");
+        Console.WriteLine(settings.Run is not null
+            ? $"Sak probe: наблюдение за «{settings.Run}» ({categories}). Ctrl+C — остановка."
+            : attached is not null
+                ? string.Create(CultureInfo.InvariantCulture, $"Sak probe: наблюдение за {attached.ProcessName} [{attached.Id}] и его потомками ({categories}). Ctrl+C — остановка.")
+                : $"Sak probe: наблюдение ({categories}). Ctrl+C — остановка.");
 
-        using var panel = counters is null ? null : new StatsPanel(counters, collector);
+        using var panel = settings.Stats ? new StatsPanel(counters!, collector) : null;
+        var startedUtc = DateTime.UtcNow;
         var started = Stopwatch.StartNew();
         var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime;
         var collectorThread = new Thread(collector.Run) { Name = "Sak ETW", IsBackground = true };
         collectorThread.Start();
 
-        using var target = settings.Run is null ? null : LaunchTarget(collector, settings.Run);
+        using var target = settings.Run is null ? attached : LaunchTarget(collector, settings.Run);
         if (settings.Run is not null && target is null)
         {
             collector.Stop();
@@ -149,7 +200,7 @@ internal static class ProbeCommand
             return 1;
         }
 
-        WaitForCollector(collectorThread, collector, view, target, panel);
+        WaitForCollector(collectorThread, collector, view, target, panel, report);
         started.Stop();
         panel?.Finish();
 
@@ -165,7 +216,7 @@ internal static class ProbeCommand
                 ? string.Create(CultureInfo.InvariantCulture, $" Процессов её дерева ещё работает: {live}.")
                 : string.Empty;
             Console.WriteLine(target.HasExited
-                ? string.Create(CultureInfo.InvariantCulture, $"Программа завершилась с кодом {target.ExitCode}.{descendants}")
+                ? string.Create(CultureInfo.InvariantCulture, $"Программа завершилась с кодом {ExitCodeOf(target)}.{descendants}")
                 : $"Программа ещё работает: наблюдение остановлено раньше.{descendants}");
         }
 
@@ -175,7 +226,35 @@ internal static class ProbeCommand
         }
 
         PrintSummary(collector, started.Elapsed, cpuBefore);
+        if (report is not null)
+        {
+            report.Write(settings.ReportPath!, new ReportContext(
+                settings.Label,
+                startedUtc,
+                settings.Run,
+                settings.Collector.Files,
+                settings.Collector.Registry,
+                target is { HasExited: true } ? ExitCodeOf(target) : null,
+                started.Elapsed,
+                cpuBefore),
+                view);
+            Console.WriteLine($"Отчёт замера: {settings.ReportPath}");
+        }
+
         return 0;
+    }
+
+    /// <summary>Код завершения; у процесса, к которому Sak подключился (<c>--attach</c>), может быть недоступен.</summary>
+    private static int? ExitCodeOf(Process process)
+    {
+        try
+        {
+            return process.ExitCode;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static Process? LaunchTarget(EtwKernelCollector collector, string command)
@@ -204,16 +283,17 @@ internal static class ProbeCommand
     /// останавливает сбор, когда программа и все её потомки завершились и прошла пауза
     /// на запоздавшие события.
     /// </summary>
-    private static void WaitForCollector(Thread collectorThread, EtwKernelCollector collector, ProbeView view, Process? target, StatsPanel? panel)
+    private static void WaitForCollector(Thread collectorThread, EtwKernelCollector collector, ProbeView view, Process? target, StatsPanel? panel, ProbeReport? report)
     {
         long? finishedSince = null;
         var lastTick = Stopwatch.GetTimestamp();
         while (!collectorThread.Join(TimeSpan.FromMilliseconds(100)))
         {
-            if (panel is not null && Stopwatch.GetElapsedTime(lastTick) >= TimeSpan.FromSeconds(1))
+            if ((panel is not null || report is not null) && Stopwatch.GetElapsedTime(lastTick) >= TimeSpan.FromSeconds(1))
             {
                 lastTick = Stopwatch.GetTimestamp();
-                panel.Tick();
+                panel?.Tick();
+                report?.Sample();
             }
 
             if (target is null)
@@ -277,7 +357,10 @@ internal static class ProbeCommand
         int? DurationSeconds,
         bool PrintTree,
         string? Run,
+        int? AttachPid,
         string? OutPath,
         bool Stats,
+        string? ReportPath,
+        string? Label,
         EtwCollectorOptions Collector);
 }

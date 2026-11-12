@@ -23,6 +23,7 @@ internal sealed class ProbeView
 {
     private readonly bool _showExisting;
     private readonly int? _launcherPid;
+    private readonly int? _attachPid;
     private readonly HashSet<ProcessKey> _scope = [];
     private readonly List<ProcessTreeNode> _targets = [];
     private int _liveInScope;
@@ -30,15 +31,20 @@ internal sealed class ProbeView
 
     /// <param name="showExisting">Показывать процессы, работавшие до начала наблюдения.</param>
     /// <param name="launcherPid">PID процесса Sak, запускающего программу (<c>--run</c>); <c>null</c> — показывать всё.</param>
-    public ProbeView(bool showExisting, int? launcherPid = null)
+    /// <param name="attachPid">
+    /// PID уже работающего процесса (<c>--attach</c>): показываются он и его потомки,
+    /// запущенные за время наблюдения.
+    /// </param>
+    public ProbeView(bool showExisting, int? launcherPid = null, int? attachPid = null)
     {
         _showExisting = showExisting;
         _launcherPid = launcherPid;
+        _attachPid = attachPid;
     }
 
     public ProcessTree Tree { get; } = new();
 
-    public bool IsRunMode => _launcherPid is not null;
+    public bool IsRunMode => _launcherPid is not null || _attachPid is not null;
 
     /// <summary>Режим <c>--run</c>: сколько процессов дерева программы ещё работает.</summary>
     public int LiveInScope => Volatile.Read(ref _liveInScope);
@@ -95,6 +101,16 @@ internal sealed class ProbeView
     {
         switch (systemEvent)
         {
+            case ProcessStartedEvent { AlreadyRunning: true } existing when existing.Instance.Pid == _attachPid:
+                if (_scope.Add(node.Key))
+                {
+                    Interlocked.Increment(ref _liveInScope);
+                    _targets.Add(node);
+                    Interlocked.Increment(ref _targetsStarted);
+                }
+
+                break;
+
             case ProcessStartedEvent { AlreadyRunning: false } started:
                 var isTarget = started.Instance.ParentPid == _launcherPid;
                 if ((isTarget || (node.Parent is { } parent && _scope.Contains(parent.Key))) && _scope.Add(node.Key))

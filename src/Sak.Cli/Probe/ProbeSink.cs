@@ -16,13 +16,16 @@ internal interface IProbeOutput
 /// Вызывается из потока сборщика.
 /// </summary>
 /// <param name="counters">Счётчики для <c>--stats</c>: учитываются все события сборщика, до отбора.</param>
-internal sealed class ProbeSink(ProbeView view, IReadOnlyList<IProbeOutput> outputs, EventCounters? counters = null) : IEventSink
+/// <param name="report">Отчёт замера <c>--report</c>.</param>
+internal sealed class ProbeSink(ProbeView view, IReadOnlyList<IProbeOutput> outputs, EventCounters? counters = null, ProbeReport? report = null) : IEventSink
 {
     public void Publish(SystemEvent systemEvent)
     {
         counters?.Count(systemEvent);
         var node = view.Observe(systemEvent);
-        if (!view.Accepts(systemEvent, node))
+        var accepted = view.Accepts(systemEvent, node);
+        report?.Observe(systemEvent, node, accepted);
+        if (!accepted)
         {
             return;
         }

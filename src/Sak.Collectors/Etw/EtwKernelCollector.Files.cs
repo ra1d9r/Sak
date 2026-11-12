@@ -115,6 +115,7 @@ public sealed partial class EtwKernelCollector
             if (string.IsNullOrEmpty(path))
             {
                 Stats.UnnamedFileEvent();
+                UnnamedFileWrite?.Invoke(data.ProcessID);
             }
 
             return;
