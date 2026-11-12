@@ -20,8 +20,10 @@ internal static class ProcessNames
 
         if (node?.Instance.ParentKey is { } parentKey)
         {
-            // Родитель известен системе, но не попал в дерево (например, это процесс Sak).
-            return string.Create(CultureInfo.InvariantCulture, $"PID {parentKey.Pid}");
+            // Родитель известен системе, но не попал в дерево: процессы Sak не показываются.
+            return parentKey.Pid == Environment.ProcessId
+                ? string.Create(CultureInfo.InvariantCulture, $"Sak [{parentKey.Pid}]")
+                : string.Create(CultureInfo.InvariantCulture, $"PID {parentKey.Pid}");
         }
 
         return node?.Instance.ParentPid is { } pid
