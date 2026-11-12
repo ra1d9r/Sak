@@ -45,7 +45,10 @@ public sealed class ProcessTable
     {
         var key = new ProcessKey(pid, createdUtc);
         var parent = ResolveParent(pid, parentPid, createdUtc);
-        var instance = new ProcessInstance(key, parent, imagePath, commandLine);
+        var instance = new ProcessInstance(key, parent, imagePath, commandLine)
+        {
+            ParentPid = parentPid > 0 && parentPid != pid ? parentPid : null,
+        };
 
         _live[pid] = instance;
         _orphans.Remove(pid);
