@@ -41,6 +41,7 @@ public sealed partial class EtwKernelCollector : IDisposable
     private readonly RegistryPathNormalizer _registryPaths;
     private readonly OwnActivityFilter _own;
     private readonly int _selfPid = Environment.ProcessId;
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _eventsLost;
 
     public EtwKernelCollector(IEventSink sink, string sessionName = DefaultSessionName, EtwCollectorOptions? options = null)
@@ -84,6 +85,12 @@ public sealed partial class EtwKernelCollector : IDisposable
         }
     }
 
+    /// <summary>
+    /// Завершается, когда сборщик начал получать события: запущенные после этого процессы
+    /// гарантированно будут замечены. Завершается и при остановке без единого события.
+    /// </summary>
+    public Task Ready => _ready.Task;
+
     /// <summary>Таблица процессов. Читать только из потока обработки событий или после остановки.</summary>
     public ProcessTable Processes => _processes;
 
@@ -122,7 +129,14 @@ public sealed partial class EtwKernelCollector : IDisposable
             SubscribeRegistry(kernel);
         }
 
-        _session.Source.Process();
+        try
+        {
+            _session.Source.Process();
+        }
+        finally
+        {
+            _ready.TrySetResult();
+        }
     }
 
     /// <summary>Останавливает сбор; <see cref="Run"/> возвращает управление. Можно вызывать из любого потока.</summary>
@@ -210,6 +224,9 @@ public sealed partial class EtwKernelCollector : IDisposable
 
     private void OnProcessStart(ProcessTraceData data, bool alreadyRunning)
     {
+        // Первым приходит перечисление работающих процессов: сессия уже доставляет события.
+        _ready.TrySetResult();
+
         var pid = data.ProcessID;
         if (pid <= 0)
         {
