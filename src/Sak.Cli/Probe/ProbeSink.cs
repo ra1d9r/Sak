@@ -15,15 +15,19 @@ internal interface IProbeOutput
 /// Приёмник событий сборщика: обновляет дерево процессов и передаёт отобранные события в выводы.
 /// Вызывается из потока сборщика.
 /// </summary>
-internal sealed class ProbeSink(ProbeView view, IReadOnlyList<IProbeOutput> outputs) : IEventSink
+/// <param name="counters">Счётчики для <c>--stats</c>: учитываются все события сборщика, до отбора.</param>
+internal sealed class ProbeSink(ProbeView view, IReadOnlyList<IProbeOutput> outputs, EventCounters? counters = null) : IEventSink
 {
     public void Publish(SystemEvent systemEvent)
     {
+        counters?.Count(systemEvent);
         var node = view.Observe(systemEvent);
         if (!view.Accepts(systemEvent, node))
         {
             return;
         }
+
+        counters?.Shown();
 
         var depth = view.DepthOf(systemEvent, node);
         foreach (var output in outputs)

@@ -50,6 +50,10 @@ internal static class ProbeCommand
         {
             Description = "Записывать поток событий в файл JSON Lines",
         };
+        var stats = new Option<bool>("--stats")
+        {
+            Description = "Вместо потока событий — статистика раз в секунду: события в секунду по видам, потери, нагрузка Sak",
+        };
 
         var command = new Command("probe", "Живой поток событий процессов, файлов и реестра (нужны права администратора)")
         {
@@ -60,6 +64,7 @@ internal static class ProbeCommand
             tree,
             run,
             output,
+            stats,
         };
         command.SetAction(result =>
         {
@@ -69,6 +74,7 @@ internal static class ProbeCommand
                 result.GetValue(tree),
                 result.GetValue(run),
                 result.GetValue(output)?.FullName,
+                result.GetValue(stats),
                 new EtwCollectorOptions
                 {
                     Files = !result.GetValue(noFiles),
@@ -94,14 +100,20 @@ internal static class ProbeCommand
         }
 
         var view = new ProbeView(settings.ShowExisting, settings.Run is null ? null : Environment.ProcessId);
-        var outputs = new List<IProbeOutput> { new ConsoleEventSink(view.Tree) };
+        var outputs = new List<IProbeOutput>();
+        if (!settings.Stats)
+        {
+            outputs.Add(new ConsoleEventSink(view.Tree));
+        }
+
         using var jsonl = settings.OutPath is null ? null : new JsonlEventSink(settings.OutPath, view.Tree);
         if (jsonl is not null)
         {
             outputs.Add(jsonl);
         }
 
-        using var collector = new EtwKernelCollector(new ProbeSink(view, outputs), "Sak-Probe", settings.Collector);
+        var counters = settings.Stats ? new EventCounters() : null;
+        using var collector = new EtwKernelCollector(new ProbeSink(view, outputs, counters), "Sak-Probe", settings.Collector);
         if (settings.OutPath is not null)
         {
             collector.ExcludeOwnFile(settings.OutPath);
@@ -123,6 +135,7 @@ internal static class ProbeCommand
             ? $"Sak probe: наблюдение ({categories}). Ctrl+C — остановка."
             : $"Sak probe: наблюдение за «{settings.Run}» ({categories}). Ctrl+C — остановка.");
 
+        using var panel = counters is null ? null : new StatsPanel(counters, collector);
         var started = Stopwatch.StartNew();
         var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime;
         var collectorThread = new Thread(collector.Run) { Name = "Sak ETW", IsBackground = true };
@@ -136,8 +149,9 @@ internal static class ProbeCommand
             return 1;
         }
 
-        WaitForCollector(collectorThread, collector, view, target);
+        WaitForCollector(collectorThread, collector, view, target, panel);
         started.Stop();
+        panel?.Tick();
 
         if (settings.PrintTree || target is not null)
         {
@@ -182,14 +196,22 @@ internal static class ProbeCommand
     }
 
     /// <summary>
-    /// Ждёт окончания сбора. В режиме <c>--run</c> останавливает его, когда программа
-    /// и все её потомки завершились и прошла пауза на запоздавшие события.
+    /// Ждёт окончания сбора, раз в секунду обновляя панель <c>--stats</c>. В режиме <c>--run</c>
+    /// останавливает сбор, когда программа и все её потомки завершились и прошла пауза
+    /// на запоздавшие события.
     /// </summary>
-    private static void WaitForCollector(Thread collectorThread, EtwKernelCollector collector, ProbeView view, Process? target)
+    private static void WaitForCollector(Thread collectorThread, EtwKernelCollector collector, ProbeView view, Process? target, StatsPanel? panel)
     {
         long? finishedSince = null;
-        while (!collectorThread.Join(TimeSpan.FromMilliseconds(250)))
+        var lastTick = Stopwatch.GetTimestamp();
+        while (!collectorThread.Join(TimeSpan.FromMilliseconds(100)))
         {
+            if (panel is not null && Stopwatch.GetElapsedTime(lastTick) >= TimeSpan.FromSeconds(1))
+            {
+                lastTick = Stopwatch.GetTimestamp();
+                panel.Tick();
+            }
+
             if (target is null)
             {
                 continue;
@@ -252,5 +274,6 @@ internal static class ProbeCommand
         bool PrintTree,
         string? Run,
         string? OutPath,
+        bool Stats,
         EtwCollectorOptions Collector);
 }
