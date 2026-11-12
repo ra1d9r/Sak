@@ -68,7 +68,8 @@ internal readonly record struct PendingFileOperation(
     ProcessKey Process,
     string Path,
     DateTime TimestampUtc,
-    bool IsDirectory = false);
+    bool IsDirectory = false,
+    ulong FileKey = 0);
 
 internal enum PendingFileOperationKind
 {

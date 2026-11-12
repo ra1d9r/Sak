@@ -344,7 +344,8 @@ internal static class ProbeCommand
               запись System в файлы Sak:     {s.OwnFileFlushes}
               без привязки к процессу:       {s.UnattributedEvents}
               путей в виде ядра:             {s.UnnormalizedPaths}
-              записей без имени файла:       {s.UnnamedFileEvents}
+              записей без имени файла:       {s.UnnamedFileEvents} (имя найдено позже: {s.UnnamedFileEventsResolved})
+              переименований с новым именем: {s.RenamesWithNewName}, без него: {s.RenamesWithoutNewName}
               ключей реестра без имени:      {s.UnnamedRegistryEvents}
               имён ключей из перечисления:   {s.RegistryKeyRundown}
               потеряно событий ETW:          {collector.EventsLost}
