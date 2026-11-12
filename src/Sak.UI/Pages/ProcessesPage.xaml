@@ -1,0 +1,16 @@
+<Page
+  x:Class="Sak.UI.Pages.ProcessesPage"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+  Title="Процессы">
+  <StackPanel Margin="32,24,32,32">
+    <TextBlock Style="{StaticResource PageTitle}" Text="Процессы" />
+    <ui:InfoBar
+      Title="Снимок процессов пока не подключён"
+      IsClosable="False"
+      IsOpen="True"
+      Message="Здесь будет дерево работающих процессов."
+      Severity="Informational" />
+  </StackPanel>
+</Page>
