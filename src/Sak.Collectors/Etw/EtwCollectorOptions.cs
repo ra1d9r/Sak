@@ -13,4 +13,10 @@ public sealed record EtwCollectorOptions
 
     /// <summary>Окно схлопывания повторов одной операции одного процесса над одним объектом.</summary>
     public TimeSpan CoalesceWindow { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// SID пользователя, чей раздел реестра показывается как <c>HKCU</c>. По умолчанию —
+    /// пользователь процесса сборщика; служба должна указать пользователя сеанса.
+    /// </summary>
+    public string? CurrentUserSid { get; init; }
 }

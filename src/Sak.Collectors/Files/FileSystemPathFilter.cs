@@ -2,7 +2,8 @@ namespace Sak.Collectors.Files;
 
 /// <summary>
 /// Отсекает «файлы», которые не являются файлами файловой системы: каналы, консоль,
-/// сокеты и другие устройства ядра. Полная нормализация путей — этап 5.
+/// сокеты и другие устройства ядра. Проверяет исходный путь, до нормализации
+/// (<see cref="Paths.FilePathNormalizer"/>).
 /// </summary>
 internal static class FileSystemPathFilter
 {

@@ -2,6 +2,7 @@ using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Sak.Collectors.Files;
 using Sak.Core.Events;
+using Sak.Core.Processes;
 
 namespace Sak.Collectors.Etw;
 
@@ -102,7 +103,7 @@ public sealed partial class EtwKernelCollector
 
         if (operation is { } op)
         {
-            EmitFile(new FileEvent(pending.TimestampUtc, pending.Process, op, pending.Path, pending.Path, IsDirectory: pending.IsDirectory));
+            EmitFile(pending.TimestampUtc, pending.Process, op, pending.Path, pending.IsDirectory);
         }
     }
 
@@ -125,18 +126,34 @@ public sealed partial class EtwKernelCollector
             return;
         }
 
-        EmitFile(new FileEvent(timestampUtc, process, FileOperation.Write, path, path));
+        EmitFile(timestampUtc, process, FileOperation.Write, path);
     }
 
-    private void EmitFile(FileEvent fileEvent)
+    /// <summary>
+    /// Схлопывает повторы и передаёт событие с нормализованным путём. Повторы отсекаются
+    /// по исходному пути, до нормализации: записей в один файл бывают тысячи, а раскрытие
+    /// имени 8.3 обращается к файловой системе.
+    /// </summary>
+    private void EmitFile(DateTime timestampUtc, ProcessKey process, FileOperation operation, string rawPath, bool isDirectory = false)
     {
-        if (!_coalescer.ShouldEmit(fileEvent.Process, (int)fileEvent.Operation, fileEvent.Path, fileEvent.TimestampUtc))
+        if (!_coalescer.ShouldEmit(process, (int)operation, rawPath, timestampUtc))
         {
             Stats.Coalesced();
             return;
         }
 
+        if (!_filePaths.TryNormalize(rawPath, out var path))
+        {
+            Stats.UnnormalizedPath();
+        }
+
+        if (_own.IsOwnFileFlush(process, path))
+        {
+            Stats.OwnFileFlush();
+            return;
+        }
+
         Stats.FileEvent();
-        _sink.Publish(fileEvent);
+        _sink.Publish(new FileEvent(timestampUtc, process, operation, path, rawPath, IsDirectory: isDirectory));
     }
 }

@@ -99,12 +99,16 @@ internal static class ProbeCommand
               завершения без запуска:        {s.UnknownStops}
               время создания из ядра:        {s.CreationTimeFromKernel}
               время создания из события:     {s.CreationTimeFromEvent}
+              процессов без пути к файлу:    {s.ProcessesWithoutPath}
               расхождение событие/ядро:      среднее {s.AverageStartSkew.TotalMilliseconds:0.###} мс, макс. {s.MaxStartSkew.TotalMilliseconds:0.###} мс
               файловых событий:              {s.FileEvents}
               событий реестра:               {s.RegistryEvents}
               схлопнуто повторов:            {s.CoalescedEvents}
-              событий самого Sak (отброшено): {s.SelfEvents}
+              процессов Sak (исключено):     {s.OwnProcesses}
+              событий Sak (отброшено):       {s.SelfEvents}
+              запись System в файлы Sak:     {s.OwnFileFlushes}
               без привязки к процессу:       {s.UnattributedEvents}
+              путей в виде ядра:             {s.UnnormalizedPaths}
               записей без имени файла:       {s.UnnamedFileEvents}
               ключей реестра без имени:      {s.UnnamedRegistryEvents}
               имён ключей из перечисления:   {s.RegistryKeyRundown}

@@ -4,6 +4,7 @@ using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
 using Sak.Collectors.Files;
 using Sak.Collectors.Native;
+using Sak.Collectors.Paths;
 using Sak.Collectors.Processes;
 using Sak.Core.Events;
 using Sak.Core.Processes;
@@ -19,12 +20,16 @@ namespace Sak.Collectors.Etw;
 /// в <see cref="IEventSink"/> из этого же потока.
 /// Сессия ETW с тем же именем, оставшаяся от аварийно завершённого запуска,
 /// останавливается и создаётся заново при создании сборщика.
-/// События собственного процесса не собираются, иначе вывод самого сборщика
+/// Пути файлов и реестра нормализуются (FS-02), активность самого Sak — его процессы
+/// и запись в его файлы — не собирается (FS-03), иначе вывод самого сборщика
 /// порождал бы новые события.
 /// </remarks>
 public sealed partial class EtwKernelCollector : IDisposable
 {
     public const string DefaultSessionName = "Sak-Kernel";
+
+    // Исполняемые файлы Sak. Интерфейс (Sak.exe) и CLI (sak.exe) без учёта регистра совпадают.
+    private static readonly string[] OwnExecutableNames = ["sak.exe", "Sak.Service.exe", "sak-hook.exe"];
 
     private readonly IEventSink _sink;
     private readonly EtwCollectorOptions _options;
@@ -32,6 +37,9 @@ public sealed partial class EtwKernelCollector : IDisposable
     private readonly ProcessTable _processes = new();
     private readonly EventCoalescer _coalescer;
     private readonly PendingFileOperations _pendingFiles = new(ttl: TimeSpan.FromSeconds(30));
+    private readonly FilePathNormalizer _filePaths = FilePathNormalizer.ForCurrentSystem();
+    private readonly RegistryPathNormalizer _registryPaths;
+    private readonly OwnActivityFilter _own;
     private readonly int _selfPid = Environment.ProcessId;
     private int _eventsLost;
 
@@ -43,6 +51,18 @@ public sealed partial class EtwKernelCollector : IDisposable
         _sink = sink;
         _options = options ?? EtwCollectorOptions.Default;
         _coalescer = new EventCoalescer(_options.CoalesceWindow);
+        _registryPaths = RegistryPathNormalizer.ForCurrentSystem(_options.CurrentUserSid);
+        _own = new OwnActivityFilter(
+            _selfPid,
+            OwnImagePaths().Select(NormalizePath),
+            NormalizePath(Path.Combine(Environment.SystemDirectory, "conhost.exe")));
+
+        // Вывод, перенаправленный в файл (sak probe > out.txt), — тоже файл Sak.
+        foreach (var file in PathApi.GetRedirectedStandardStreamFiles())
+        {
+            ExcludeOwnFile(file);
+        }
+
         _session = new TraceEventSession(sessionName, TraceEventSessionOptions.Create) { StopOnDispose = true };
     }
 
@@ -114,6 +134,19 @@ public sealed partial class EtwKernelCollector : IDisposable
 
     public void Dispose() => _session.Dispose();
 
+    /// <summary>
+    /// Файл, в который пишет Sak (вывод, база). Отложенная запись в него процессом System
+    /// не показывается; запись других процессов — показывается. Можно вызывать из любого потока.
+    /// </summary>
+    public void ExcludeOwnFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        // Свой нормализатор: общий принадлежит потоку обработки событий.
+        FilePathNormalizer.ForCurrentSystem().TryNormalize(Path.GetFullPath(path), out var normalized);
+        _own.AddOwnFile(normalized);
+    }
+
     private void TryCaptureEventsLost()
     {
         try
@@ -127,7 +160,7 @@ public sealed partial class EtwKernelCollector : IDisposable
     }
 
     /// <summary>
-    /// Находит экземпляр процесса, которому принадлежит событие. События собственного процесса
+    /// Находит экземпляр процесса, которому принадлежит событие. События процессов Sak
     /// и процессов, неизвестных таблице, отбрасываются (с учётом в статистике).
     /// </summary>
     private bool TryResolveProcess(int pid, DateTime eventUtc, out ProcessKey key)
@@ -145,8 +178,34 @@ public sealed partial class EtwKernelCollector : IDisposable
             return false;
         }
 
+        if (_own.IsOwnProcess(instance.Key))
+        {
+            Stats.SelfEvent();
+            return false;
+        }
+
         key = instance.Key;
         return true;
+    }
+
+    private static IEnumerable<string> OwnImagePaths()
+    {
+        if (Environment.ProcessPath is { } self)
+        {
+            yield return self;
+        }
+
+        foreach (var name in OwnExecutableNames)
+        {
+            yield return Path.Combine(AppContext.BaseDirectory, name);
+        }
+    }
+
+    /// <summary>Нормализованный путь файла; если нормализовать не удалось — исходный.</summary>
+    private string NormalizePath(string path)
+    {
+        _filePaths.TryNormalize(path, out var normalized);
+        return normalized;
     }
 
     private void OnProcessStart(ProcessTraceData data, bool alreadyRunning)
@@ -176,11 +235,23 @@ public sealed partial class EtwKernelCollector : IDisposable
         }
 
         // Если время ядра отвергнуто, путь получен от другого процесса с тем же PID.
-        var path = (fromKernel ? kernelImagePath : null)
+        var rawPath = (fromKernel ? kernelImagePath : null)
             ?? NullIfEmpty(data.KernelImageFileName)
             ?? NullIfEmpty(data.ImageFileName);
+        var path = rawPath is null ? null : NormalizePath(rawPath);
+        if (path is null || !Path.IsPathFullyQualified(path))
+        {
+            // Объекта процесса уже нет: известно только имя файла из события.
+            Stats.ProcessWithoutPath();
+        }
 
         var instance = _processes.OnStarted(pid, data.ParentID, creation.Utc, path, NullIfEmpty(data.CommandLine));
+        if (_own.RegisterProcess(instance))
+        {
+            Stats.OwnProcess();
+            return;
+        }
+
         Stats.ProcessStarted(alreadyRunning);
         _sink.Publish(new ProcessStartedEvent(eventUtc, instance, alreadyRunning));
     }
@@ -189,6 +260,11 @@ public sealed partial class EtwKernelCollector : IDisposable
     {
         var eventUtc = data.TimeStamp.ToUniversalTime();
         var stopped = _processes.OnStopped(data.ProcessID, eventUtc, data.ExitStatus);
+        if (stopped is not null && _own.IsOwnProcess(stopped.Key))
+        {
+            return;
+        }
+
         Stats.ProcessStopped(known: stopped is not null);
         if (stopped is not null)
         {

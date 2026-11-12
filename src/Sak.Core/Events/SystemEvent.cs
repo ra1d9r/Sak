@@ -40,13 +40,18 @@ public sealed record FileEvent(
 /// <param name="KeyPath">Нормализованный путь ключа (<c>HKLM\…</c>, <c>HKCU\…</c>).</param>
 /// <param name="RawKeyPath">Путь в исходном виде (<c>\REGISTRY\MACHINE\…</c>).</param>
 /// <param name="ValueName">Имя значения для операций со значениями; иначе <c>null</c>.</param>
+/// <param name="Container">
+/// Идентификатор контейнера приложения MSIX, если ключ лежит в собственном реестре контейнера,
+/// а не в настоящем разделе (<see cref="KeyPath"/> тогда — путь так, как его видит приложение); иначе <c>null</c>.
+/// </param>
 public sealed record RegistryEvent(
     DateTime TimestampUtc,
     ProcessKey Process,
     RegistryOperation Operation,
     string KeyPath,
     string RawKeyPath,
-    string? ValueName = null)
+    string? ValueName = null,
+    string? Container = null)
     : SystemEvent(TimestampUtc, Process);
 
 public enum FileOperation

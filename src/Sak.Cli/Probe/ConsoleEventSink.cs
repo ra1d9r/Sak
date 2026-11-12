@@ -9,7 +9,9 @@ namespace Sak.Cli.Probe;
 /// </summary>
 internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
 {
-    // Ключ → экземпляр: чтобы показать имя родителя и завершённого процесса.
+    // Ключ → экземпляр: чтобы показать имя родителя и завершённого процесса. Завершённые
+    // не удаляются: их события приходят и после завершения. Для диагностического вывода
+    // рост словаря (тысячи процессов в час) не важен.
     private readonly Dictionary<ProcessKey, ProcessInstance> _known = [];
 
     public void Publish(SystemEvent systemEvent)
@@ -26,7 +28,7 @@ internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
                 break;
 
             case ProcessStoppedEvent stopped:
-                _known.Remove(stopped.Instance.Key);
+                _known[stopped.Instance.Key] = stopped.Instance;
                 Write(
                     stopped.TimestampUtc,
                     "СТОП ",
@@ -40,7 +42,8 @@ internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
 
             case RegistryEvent registry:
                 var target = registry.ValueName is null ? registry.KeyPath : $"{registry.KeyPath}  [{registry.ValueName}]";
-                Write(registry.TimestampUtc, RegistryKind(registry.Operation), ConsoleColor.Magenta, $"{target}  ({Who(registry.Process)})");
+                var container = registry.Container is null ? string.Empty : $"  {{контейнер MSIX {registry.Container[..8]}}}";
+                Write(registry.TimestampUtc, RegistryKind(registry.Operation), ConsoleColor.Magenta, $"{target}{container}  ({Who(registry.Process)})");
                 break;
         }
     }

@@ -58,7 +58,9 @@ public sealed partial class EtwKernelCollector
             return;
         }
 
+        // Схлопывание — по исходному пути: ключ контейнера и настоящий HKCU — разные ключи.
+        var normalized = _registryPaths.Normalize(keyName);
         Stats.RegistryEvent();
-        _sink.Publish(new RegistryEvent(timestampUtc, process, operation, keyName, keyName, valueName));
+        _sink.Publish(new RegistryEvent(timestampUtc, process, operation, normalized.Path, keyName, valueName, normalized.Container));
     }
 }

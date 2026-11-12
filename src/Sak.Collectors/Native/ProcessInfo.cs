@@ -9,12 +9,19 @@ namespace Sak.Collectors.Native;
 internal static partial class ProcessInfo
 {
     private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint ProcessNameNative = 0x1;
     private const int MaxPath = 32_767;
 
     /// <summary>
-    /// Получает время создания (UTC) и полный путь к исполняемому файлу.
-    /// Возвращает <c>false</c>, если процесс уже завершён или доступ запрещён.
+    /// Получает время создания (UTC) и полный путь к исполняемому файлу в виде ядра
+    /// (<c>\Device\HarddiskVolume3\…</c>; переводится в <c>C:\…</c> нормализатором путей).
+    /// Возвращает <c>false</c>, если объекта процесса уже нет или доступ запрещён.
     /// </summary>
+    /// <remarks>
+    /// Путь в виде Win32 у уже завершившегося процесса система не отдаёт (ERROR_GEN_FAILURE),
+    /// а путь ядра хранится в объекте процесса, пока тот существует. События ETW приходят
+    /// с задержкой до секунды, и короткоживущие процессы к этому моменту обычно уже завершены.
+    /// </remarks>
     public static bool TryQuery(int pid, out DateTime createdUtc, out string? imagePath)
     {
         createdUtc = default;
@@ -42,7 +49,8 @@ internal static partial class ProcessInfo
         var size = buffer.Length;
         fixed (char* ptr = buffer)
         {
-            return QueryFullProcessImageName(handle, 0, ptr, ref size) ? new string(buffer, 0, size) : null;
+            // У System, Registry и других процессов ядра без файла запрос успешен, но путь пустой.
+            return QueryFullProcessImageName(handle, ProcessNameNative, ptr, ref size) && size > 0 ? new string(buffer, 0, size) : null;
         }
     }
 

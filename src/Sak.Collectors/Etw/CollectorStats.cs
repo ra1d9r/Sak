@@ -23,6 +23,22 @@ public sealed class CollectorStats
     private long _unnamedFileEvents;
     private long _unnamedRegistryEvents;
     private long _registryKeyRundown;
+    private long _ownProcesses;
+    private long _ownFileFlushes;
+    private long _unnormalizedPaths;
+    private long _processesWithoutPath;
+
+    /// <summary>Процессы, у которых известно только имя исполняемого файла, без пути.</summary>
+    public long ProcessesWithoutPath => Volatile.Read(ref _processesWithoutPath);
+
+    /// <summary>Процессы Sak, исключённые из наблюдения (ТЗ, FS-03).</summary>
+    public long OwnProcesses => Volatile.Read(ref _ownProcesses);
+
+    /// <summary>Отложенные записи процессом System в файлы Sak, отброшенные.</summary>
+    public long OwnFileFlushes => Volatile.Read(ref _ownFileFlushes);
+
+    /// <summary>Пути файлов, оставшиеся в виде ядра: том не подключён ни к букве, ни к папке.</summary>
+    public long UnnormalizedPaths => Volatile.Read(ref _unnormalizedPaths);
 
     /// <summary>Имена ключей, полученные из перечисления KCB при начале наблюдения.</summary>
     public long RegistryKeyRundown => Volatile.Read(ref _registryKeyRundown);
@@ -38,7 +54,7 @@ public sealed class CollectorStats
     /// <summary>Повторы, отброшенные схлопыванием.</summary>
     public long CoalescedEvents => Volatile.Read(ref _coalesced);
 
-    /// <summary>События собственного процесса сборщика, отброшенные.</summary>
+    /// <summary>События процессов Sak, отброшенные.</summary>
     public long SelfEvents => Volatile.Read(ref _selfEvents);
 
     /// <summary>События процессов, которых нет в таблице: их не удалось привязать к экземпляру.</summary>
@@ -100,6 +116,14 @@ public sealed class CollectorStats
     internal void UnnamedRegistryEvent() => Interlocked.Increment(ref _unnamedRegistryEvents);
 
     internal void RegistryKeyFromRundown() => Interlocked.Increment(ref _registryKeyRundown);
+
+    internal void OwnProcess() => Interlocked.Increment(ref _ownProcesses);
+
+    internal void OwnFileFlush() => Interlocked.Increment(ref _ownFileFlushes);
+
+    internal void UnnormalizedPath() => Interlocked.Increment(ref _unnormalizedPaths);
+
+    internal void ProcessWithoutPath() => Interlocked.Increment(ref _processesWithoutPath);
 
     internal void StartSkew(TimeSpan skew)
     {
