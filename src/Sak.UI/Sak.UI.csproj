@@ -6,10 +6,12 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>Sak.UI</RootNamespace>
     <AssemblyName>Sak</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Sak.Core\Sak.Core.csproj" />
+    <ProjectReference Include="..\Sak.Collectors\Sak.Collectors.csproj" />
   </ItemGroup>
 
   <ItemGroup>

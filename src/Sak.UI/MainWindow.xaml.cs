@@ -18,13 +18,19 @@ public partial class MainWindow
         services.Theme.Apply(services.SettingsStore.Load().Theme);
 
         var pages = new PageProvider()
-            .Register(() => new HomePage(new HomeViewModel()))
-            .Register(() => new AppsPage())
+            .Register(() => new HomePage(new HomeViewModel(services.Catalog)))
+            .Register(() => new AppsPage(new AppsViewModel(services.Catalog)))
             .Register(() => new ProcessesPage())
             .Register(() => new SessionsPage())
             .Register(() => new SettingsPage(new SettingsViewModel(services.Theme, services.SettingsStore)));
         Navigation.SetPageProviderService(pages);
 
-        Loaded += (_, _) => Navigation.Navigate(typeof(HomePage));
+        Loaded += (_, _) =>
+        {
+            Navigation.Navigate(typeof(HomePage));
+
+            // Каталог сканируется сразу: главная показывает число приложений.
+            _ = services.Catalog.GetAsync();
+        };
     }
 }
