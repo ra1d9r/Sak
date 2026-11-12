@@ -21,6 +21,9 @@ public sealed class CollectorStats
     private long _selfEvents;
     private long _unattributedEvents;
     private long _unnamedFileEvents;
+    private long _unnamedResolved;
+    private long _renamesWithNewName;
+    private long _renamesWithoutNewName;
     private long _unnamedRegistryEvents;
     private long _registryKeyRundown;
     private long _ownProcesses;
@@ -62,6 +65,15 @@ public sealed class CollectorStats
 
     /// <summary>Записи в файлы, имя которых ETW не сообщил.</summary>
     public long UnnamedFileEvents => Volatile.Read(ref _unnamedFileEvents);
+
+    /// <summary>Записи без имени в событии, имя которых нашлось позже по FileKey.</summary>
+    public long UnnamedFileEventsResolved => Volatile.Read(ref _unnamedResolved);
+
+    /// <summary>Переименования, для которых пришло новое имя.</summary>
+    public long RenamesWithNewName => Volatile.Read(ref _renamesWithNewName);
+
+    /// <summary>Переименования без нового имени (событие имени не пришло за время ожидания).</summary>
+    public long RenamesWithoutNewName => Volatile.Read(ref _renamesWithoutNewName);
 
     /// <summary>События реестра, имя ключа которых неизвестно (ключ открыт до начала наблюдения).</summary>
     public long UnnamedRegistryEvents => Volatile.Read(ref _unnamedRegistryEvents);
@@ -112,6 +124,12 @@ public sealed class CollectorStats
     internal void UnattributedEvent() => Interlocked.Increment(ref _unattributedEvents);
 
     internal void UnnamedFileEvent() => Interlocked.Increment(ref _unnamedFileEvents);
+
+    internal void UnnamedFileEventResolved() => Interlocked.Increment(ref _unnamedResolved);
+
+    internal void RenameWithNewName() => Interlocked.Increment(ref _renamesWithNewName);
+
+    internal void RenameWithoutNewName() => Interlocked.Increment(ref _renamesWithoutNewName);
 
     internal void UnnamedRegistryEvent() => Interlocked.Increment(ref _unnamedRegistryEvents);
 

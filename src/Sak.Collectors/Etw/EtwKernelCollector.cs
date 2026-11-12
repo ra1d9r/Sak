@@ -37,6 +37,11 @@ public sealed partial class EtwKernelCollector : IDisposable
     private readonly ProcessTable _processes = new();
     private readonly EventCoalescer _coalescer;
     private readonly PendingFileOperations _pendingFiles = new(ttl: TimeSpan.FromSeconds(30));
+    private readonly RenameTargets _renames = new(window: TimeSpan.FromSeconds(2));
+    private readonly List<ResolvedRename> _resolvedRenames = [];
+    private readonly UnnamedWrites _unnamedWrites = new(window: TimeSpan.FromSeconds(3));
+    private readonly List<(PendingWrite Write, string RawPath)> _namedWrites = [];
+    private readonly List<PendingWrite> _expiredWrites = [];
     private readonly FilePathNormalizer _filePaths = FilePathNormalizer.ForCurrentSystem();
     private readonly RegistryPathNormalizer _registryPaths;
     private readonly OwnActivityFilter _own;
@@ -138,6 +143,13 @@ public sealed partial class EtwKernelCollector : IDisposable
         try
         {
             _session.Source.Process();
+            if (_options.Files)
+            {
+                _renames.Flush(_resolvedRenames);
+                EmitRenames();
+                _unnamedWrites.Flush(_expiredWrites);
+                EmitWaitingWrites();
+            }
         }
         finally
         {

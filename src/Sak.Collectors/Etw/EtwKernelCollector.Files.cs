@@ -30,6 +30,72 @@ public sealed partial class EtwKernelCollector
         kernel.FileIORename += data => OnFileInfo(data, PendingFileOperationKind.Rename);
         kernel.FileIOSetInfo += OnFileSetInfo;
         kernel.FileIOOperationEnd += OnFileOperationEnd;
+
+        // Событие имени с тем же FileKey приходит и после переименования — с новым путём,
+        // и после записи, у которой имени ещё не было (D-011).
+        kernel.FileIOFileCreate += data => OnFileName(data, isNewName: true);
+        kernel.FileIOName += data => OnFileName(data, isNewName: false);
+        kernel.FileIOFileRundown += data => OnFileName(data, isNewName: false);
+    }
+
+    private void OnFileName(FileIONameTraceData data, bool isNewName)
+    {
+        var timestampUtc = data.TimeStamp.ToUniversalTime();
+        if (isNewName)
+        {
+            _renames.OnName(data.FileKey, data.FileName, timestampUtc, _resolvedRenames);
+            EmitRenames();
+        }
+
+        _unnamedWrites.OnName(data.FileKey, data.FileName, timestampUtc, _namedWrites, _expiredWrites);
+        EmitWaitingWrites();
+    }
+
+    /// <summary>
+    /// Передаёт записи, для которых пришло имя, и считает записями без имени те,
+    /// что его не дождались.
+    /// </summary>
+    private void EmitWaitingWrites()
+    {
+        foreach (var (write, rawPath) in _namedWrites)
+        {
+            Stats.UnnamedFileEventResolved();
+            if (FileSystemPathFilter.IsFileSystemPath(rawPath))
+            {
+                EmitFile(write.TimestampUtc, write.Process, FileOperation.Write, rawPath);
+            }
+        }
+
+        foreach (var write in _expiredWrites)
+        {
+            CountUnnamedWrite(write.Pid);
+        }
+
+        _namedWrites.Clear();
+        _expiredWrites.Clear();
+    }
+
+    private void CountUnnamedWrite(int pid)
+    {
+        Stats.UnnamedFileEvent();
+        UnnamedFileWrite?.Invoke(pid);
+    }
+
+    /// <summary>Передаёт переименования, для которых пришло новое имя или истекло ожидание.</summary>
+    private void EmitRenames()
+    {
+        if (_resolvedRenames.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (rename, newRawPath) in _resolvedRenames)
+        {
+            var newPath = newRawPath is not null && FileSystemPathFilter.IsFileSystemPath(newRawPath) ? newRawPath : null;
+            EmitFile(rename.TimestampUtc, rename.Process, FileOperation.Rename, rename.RawPath, rename.IsDirectory, newPath);
+        }
+
+        _resolvedRenames.Clear();
     }
 
     private void OnFileCreate(FileIOCreateTraceData data)
@@ -83,7 +149,7 @@ public sealed partial class EtwKernelCollector
             return;
         }
 
-        _pendingFiles.Add(data.IrpPtr, new PendingFileOperation(kind, process, path, timestampUtc), timestampUtc);
+        _pendingFiles.Add(data.IrpPtr, new PendingFileOperation(kind, process, path, timestampUtc, FileKey: data.FileKey), timestampUtc);
     }
 
     private void OnFileOperationEnd(FileIOOpEndTraceData data)
@@ -93,11 +159,18 @@ public sealed partial class EtwKernelCollector
             return;
         }
 
+        if (pending.Kind == PendingFileOperationKind.Rename)
+        {
+            // Новое имя приходит отдельным событием — переименование ждёт его (RenameTargets).
+            _renames.OnRename(pending.FileKey, new PendingRename(pending.Process, pending.Path, pending.TimestampUtc, pending.IsDirectory), _resolvedRenames);
+            EmitRenames();
+            return;
+        }
+
         var operation = pending.Kind switch
         {
             PendingFileOperationKind.Create => PendingFileOperations.ResolveCreateResult(data.ExtraInfo),
             PendingFileOperationKind.Delete => FileOperation.Delete,
-            PendingFileOperationKind.Rename => FileOperation.Rename,
             _ => (FileOperation?)null,
         };
 
@@ -110,19 +183,25 @@ public sealed partial class EtwKernelCollector
     private void OnFileWrite(FileIOReadWriteTraceData data)
     {
         var path = data.FileName;
-        if (!FileSystemPathFilter.IsFileSystemPath(path))
+        var timestampUtc = data.TimeStamp.ToUniversalTime();
+        if (string.IsNullOrEmpty(path))
         {
-            if (string.IsNullOrEmpty(path))
+            // Имя для FileKey может прийти позже — запись ждёт его (UnnamedWrites).
+            if (!TryResolveProcess(data.ProcessID, timestampUtc, out var writer))
             {
-                Stats.UnnamedFileEvent();
-                UnnamedFileWrite?.Invoke(data.ProcessID);
+                return;
             }
 
+            if (!_unnamedWrites.Add(data.FileKey, new PendingWrite(writer, data.ProcessID, timestampUtc), _expiredWrites))
+            {
+                CountUnnamedWrite(data.ProcessID);
+            }
+
+            EmitWaitingWrites();
             return;
         }
 
-        var timestampUtc = data.TimeStamp.ToUniversalTime();
-        if (!TryResolveProcess(data.ProcessID, timestampUtc, out var process))
+        if (!FileSystemPathFilter.IsFileSystemPath(path) || !TryResolveProcess(data.ProcessID, timestampUtc, out var process))
         {
             return;
         }
@@ -135,7 +214,7 @@ public sealed partial class EtwKernelCollector
     /// по исходному пути, до нормализации: записей в один файл бывают тысячи, а раскрытие
     /// имени 8.3 обращается к файловой системе.
     /// </summary>
-    private void EmitFile(DateTime timestampUtc, ProcessKey process, FileOperation operation, string rawPath, bool isDirectory = false)
+    private void EmitFile(DateTime timestampUtc, ProcessKey process, FileOperation operation, string rawPath, bool isDirectory = false, string? newRawPath = null)
     {
         if (!_coalescer.ShouldEmit(process, (int)operation, rawPath, timestampUtc))
         {
@@ -154,7 +233,22 @@ public sealed partial class EtwKernelCollector
             return;
         }
 
+        string? newPath = null;
+        if (newRawPath is not null)
+        {
+            if (!_filePaths.TryNormalize(newRawPath, out newPath))
+            {
+                Stats.UnnormalizedPath();
+            }
+
+            Stats.RenameWithNewName();
+        }
+        else if (operation == FileOperation.Rename)
+        {
+            Stats.RenameWithoutNewName();
+        }
+
         Stats.FileEvent();
-        _sink.Publish(new FileEvent(timestampUtc, process, operation, path, rawPath, IsDirectory: isDirectory));
+        _sink.Publish(new FileEvent(timestampUtc, process, operation, path, rawPath, newPath, isDirectory));
     }
 }

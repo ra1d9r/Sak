@@ -33,7 +33,7 @@ internal sealed class ConsoleEventSink(ProcessTree tree) : IProbeOutput
                 break;
 
             case FileEvent file:
-                Write(file.TimestampUtc, FileKind(file), FileColor(file.Operation), depth, $"{file.Path}  ({Who(file.Process)})");
+                Write(file.TimestampUtc, FileKind(file), FileColor(file.Operation), depth, file.NewPath is null ? $"{file.Path}  ({Who(file.Process)})" : $"{file.Path} → {file.NewPath}  ({Who(file.Process)})");
                 break;
 
             case RegistryEvent registry:
