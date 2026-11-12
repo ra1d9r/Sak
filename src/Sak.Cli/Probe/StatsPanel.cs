@@ -39,6 +39,15 @@ internal sealed class StatsPanel : IDisposable
         _previous = current;
     }
 
+    /// <summary>Последнее обновление после остановки — если с предыдущего прошло хотя бы полсекунды.</summary>
+    public void Finish()
+    {
+        if (_clock.Elapsed - _previous.Elapsed >= TimeSpan.FromMilliseconds(500))
+        {
+            Tick();
+        }
+    }
+
     public void Dispose() => _self.Dispose();
 
     private StatsSample Take()

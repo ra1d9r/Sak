@@ -151,7 +151,7 @@ internal static class ProbeCommand
 
         WaitForCollector(collectorThread, collector, view, target, panel);
         started.Stop();
-        panel?.Tick();
+        panel?.Finish();
 
         if (settings.PrintTree || target is not null)
         {
@@ -160,9 +160,13 @@ internal static class ProbeCommand
 
         if (target is not null)
         {
+            var live = view.LiveInScope;
+            var descendants = live > 0
+                ? string.Create(CultureInfo.InvariantCulture, $" Процессов её дерева ещё работает: {live}.")
+                : string.Empty;
             Console.WriteLine(target.HasExited
-                ? string.Create(CultureInfo.InvariantCulture, $"Программа завершилась с кодом {target.ExitCode}.")
-                : "Программа ещё работает: наблюдение остановлено раньше.");
+                ? string.Create(CultureInfo.InvariantCulture, $"Программа завершилась с кодом {target.ExitCode}.{descendants}")
+                : $"Программа ещё работает: наблюдение остановлено раньше.{descendants}");
         }
 
         if (jsonl is not null)
