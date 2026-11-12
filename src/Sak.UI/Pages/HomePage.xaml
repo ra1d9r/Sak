@@ -10,6 +10,13 @@
     <UniformGrid x:Name="Cards" Columns="3">
       <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
         <StackPanel>
+          <TextBlock Style="{StaticResource Caption}" Text="Приложения" />
+          <TextBlock Style="{StaticResource BigNumber}" Text="{Binding AppsCount}" />
+          <TextBlock Style="{StaticResource Caption}" Text="{Binding AppsDetails}" />
+        </StackPanel>
+      </ui:Card>
+      <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
+        <StackPanel>
           <TextBlock Style="{StaticResource Caption}" Text="Наблюдение" />
           <TextBlock Style="{StaticResource BigNumber}" Text="{Binding ObservationState}" />
           <TextBlock Style="{StaticResource Caption}" Text="{Binding ObservationDetails}" />

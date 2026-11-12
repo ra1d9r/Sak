@@ -3,15 +3,18 @@ namespace Sak.UI.Services;
 /// <summary>Общие службы окна: создаются один раз при запуске и передаются страницам.</summary>
 public sealed class AppServices
 {
-    private AppServices(UiSettingsStore settingsStore, ThemeService theme)
+    private AppServices(UiSettingsStore settingsStore, ThemeService theme, CatalogService catalog)
     {
         SettingsStore = settingsStore;
         Theme = theme;
+        Catalog = catalog;
     }
 
     public UiSettingsStore SettingsStore { get; }
 
     public ThemeService Theme { get; }
 
-    public static AppServices Create() => new(UiSettingsStore.Default, new ThemeService());
+    public CatalogService Catalog { get; }
+
+    public static AppServices Create() => new(UiSettingsStore.Default, new ThemeService(), new CatalogService());
 }
