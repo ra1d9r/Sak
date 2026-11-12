@@ -11,6 +11,11 @@
         <ui:ControlsDictionary />
       </ResourceDictionary.MergedDictionaries>
 
+      <!-- Поля с путями и командами: без выравнивания по ширине, иначе пути растягиваются пробелами. -->
+      <Style BasedOn="{StaticResource {x:Type TextBox}}" TargetType="TextBox">
+        <Setter Property="TextAlignment" Value="Left" />
+      </Style>
+
       <Style x:Key="PageTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
