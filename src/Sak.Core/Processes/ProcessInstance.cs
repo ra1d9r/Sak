@@ -19,6 +19,13 @@ public sealed record ProcessInstance(
 {
     public int Pid => Key.Pid;
 
+    /// <summary>
+    /// PID родителя, как его сообщила система; <c>null</c>, если не сообщён. Задан и тогда,
+    /// когда <see cref="ParentKey"/> неизвестен: по нему родитель находится, если появится позже
+    /// (при перечислении уже работающих процессов потомок может прийти раньше родителя).
+    /// </summary>
+    public int? ParentPid { get; init; }
+
     public DateTime CreatedUtc => Key.CreatedUtc;
 
     public bool HasExited => ExitedUtc is not null;

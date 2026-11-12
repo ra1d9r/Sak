@@ -28,6 +28,10 @@ internal static class ProbeCommand
         {
             Description = "Не собирать события реестра",
         };
+        var tree = new Option<bool>("--tree")
+        {
+            Description = "В конце вывести дерево процессов, запущенных за время наблюдения",
+        };
 
         var command = new Command("probe", "Живой поток событий процессов, файлов и реестра (нужны права администратора)")
         {
@@ -35,6 +39,7 @@ internal static class ProbeCommand
             duration,
             noFiles,
             noRegistry,
+            tree,
         };
         command.SetAction(result =>
         {
@@ -43,12 +48,12 @@ internal static class ProbeCommand
                 Files = !result.GetValue(noFiles),
                 Registry = !result.GetValue(noRegistry),
             };
-            return Run(result.GetValue(existing), result.GetValue(duration), options);
+            return Run(result.GetValue(existing), result.GetValue(duration), result.GetValue(tree), options);
         });
         return command;
     }
 
-    private static int Run(bool showExisting, int? durationSeconds, EtwCollectorOptions options)
+    private static int Run(bool showExisting, int? durationSeconds, bool printTree, EtwCollectorOptions options)
     {
         if (!EtwKernelCollector.IsElevated)
         {
@@ -56,7 +61,9 @@ internal static class ProbeCommand
             return 1;
         }
 
-        using var collector = new EtwKernelCollector(new ConsoleEventSink(showExisting), "Sak-Probe", options);
+        var view = new ProbeView(showExisting);
+        var sink = new ProbeSink(view, [new ConsoleEventSink(view.Tree)]);
+        using var collector = new EtwKernelCollector(sink, "Sak-Probe", options);
 
         Console.CancelKeyPress += (_, e) =>
         {
@@ -76,6 +83,11 @@ internal static class ProbeCommand
         var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime;
         collector.Run();
         started.Stop();
+
+        if (printTree)
+        {
+            ProcessTreePrinter.Print(view, Console.Out);
+        }
 
         PrintSummary(collector, started.Elapsed, cpuBefore);
         return 0;

@@ -5,45 +5,46 @@ using Sak.Core.Processes;
 namespace Sak.Cli.Probe;
 
 /// <summary>
-/// Выводит события в консоль построчно. Вызывается из потока сборщика.
+/// Выводит события в консоль построчно, с отступом по дереву процессов. Вызывается из потока сборщика.
 /// </summary>
-internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
+internal sealed class ConsoleEventSink(ProcessTree tree) : IProbeOutput
 {
-    // Ключ → экземпляр: чтобы показать имя родителя и завершённого процесса. Завершённые
-    // не удаляются: их события приходят и после завершения. Для диагностического вывода
-    // рост словаря (тысячи процессов в час) не важен.
-    private readonly Dictionary<ProcessKey, ProcessInstance> _known = [];
+    private const int KindWidth = 7;
+    private const int TimeWidth = 14;
+    private const int MaxIndentLevels = 16;
 
-    public void Publish(SystemEvent systemEvent)
+    public void Write(SystemEvent systemEvent, ProcessTreeNode? node, int depth)
     {
         switch (systemEvent)
         {
             case ProcessStartedEvent started:
-                _known[started.Instance.Key] = started.Instance;
-                if (!started.AlreadyRunning || showAlreadyRunning)
-                {
-                    Write(started.TimestampUtc, started.AlreadyRunning ? "ЕСТЬ " : "СТАРТ", ConsoleColor.Green, Describe(started.Instance));
-                }
-
+                var line = $"{ProcessNames.Describe(started.Instance)}  ← {ProcessNames.ParentOf(node)}";
+                var commandLine = started.Instance.CommandLine;
+                Write(started.TimestampUtc, started.AlreadyRunning ? "ЕСТЬ" : "СТАРТ", ConsoleColor.Green, depth, line, commandLine);
                 break;
 
             case ProcessStoppedEvent stopped:
-                _known[stopped.Instance.Key] = stopped.Instance;
                 Write(
                     stopped.TimestampUtc,
-                    "СТОП ",
+                    "СТОП",
                     ConsoleColor.DarkYellow,
-                    string.Create(CultureInfo.InvariantCulture, $"{Name(stopped.Instance)} [{stopped.Instance.Pid}]  код={stopped.Instance.ExitCode}"));
+                    depth,
+                    string.Create(CultureInfo.InvariantCulture, $"{ProcessNames.Describe(stopped.Instance)}  код={stopped.Instance.ExitCode}"));
                 break;
 
             case FileEvent file:
-                Write(file.TimestampUtc, FileKind(file), ConsoleColor.Cyan, $"{file.Path}  ({Who(file.Process)})");
+                Write(file.TimestampUtc, FileKind(file), FileColor(file.Operation), depth, $"{file.Path}  ({Who(file.Process)})");
                 break;
 
             case RegistryEvent registry:
                 var target = registry.ValueName is null ? registry.KeyPath : $"{registry.KeyPath}  [{registry.ValueName}]";
                 var container = registry.Container is null ? string.Empty : $"  {{контейнер MSIX {registry.Container[..8]}}}";
-                Write(registry.TimestampUtc, RegistryKind(registry.Operation), ConsoleColor.Magenta, $"{target}{container}  ({Who(registry.Process)})");
+                Write(
+                    registry.TimestampUtc,
+                    RegistryKind(registry.Operation),
+                    RegistryColor(registry.Operation),
+                    depth,
+                    $"{target}{container}  ({Who(registry.Process)})");
                 break;
         }
     }
@@ -58,6 +59,14 @@ internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
         _ => "ФАЙЛ?",
     };
 
+    private static ConsoleColor FileColor(FileOperation operation) => operation switch
+    {
+        FileOperation.Create => ConsoleColor.Cyan,
+        FileOperation.Write => ConsoleColor.DarkCyan,
+        FileOperation.Rename => ConsoleColor.Blue,
+        _ => ConsoleColor.Red,
+    };
+
     private static string RegistryKind(RegistryOperation operation) => operation switch
     {
         RegistryOperation.SetValue => "РЕЕСТР=",
@@ -67,30 +76,32 @@ internal sealed class ConsoleEventSink(bool showAlreadyRunning) : IEventSink
         _ => "РЕЕСТР?",
     };
 
+    private static ConsoleColor RegistryColor(RegistryOperation operation) => operation switch
+    {
+        RegistryOperation.SetValue or RegistryOperation.CreateKey => ConsoleColor.Magenta,
+        _ => ConsoleColor.DarkRed,
+    };
+
     private string Who(ProcessKey process) =>
-        _known.TryGetValue(process, out var instance)
-            ? string.Create(CultureInfo.InvariantCulture, $"{Name(instance)} [{instance.Pid}]")
+        tree.TryGet(process, out var node)
+            ? ProcessNames.Describe(node.Instance)
             : string.Create(CultureInfo.InvariantCulture, $"PID {process.Pid}");
 
-    private string Describe(ProcessInstance instance)
-    {
-        var parent = instance.ParentKey is { } parentKey && _known.TryGetValue(parentKey, out var p)
-            ? string.Create(CultureInfo.InvariantCulture, $"{Name(p)} [{p.Pid}]")
-            : "родитель неизвестен";
-
-        var line = string.Create(CultureInfo.InvariantCulture, $"{Name(instance)} [{instance.Pid}]  ← {parent}");
-        return instance.CommandLine is null ? line : $"{line}\n{new string(' ', 22)}{instance.CommandLine}";
-    }
-
-    private static string Name(ProcessInstance instance) => instance.ImageName ?? "?";
-
-    private static void Write(DateTime timestampUtc, string kind, ConsoleColor color, string text)
+    private static void Write(DateTime timestampUtc, string kind, ConsoleColor color, int depth, string text, string? secondLine = null)
     {
         var time = timestampUtc.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        var indent = new string(' ', Math.Min(depth, MaxIndentLevels) * 2);
+
         Console.Write($"{time}  ");
         Console.ForegroundColor = color;
-        Console.Write(kind);
+        Console.Write(kind.PadRight(KindWidth));
         Console.ResetColor();
-        Console.WriteLine($"  {text}");
+        Console.WriteLine($"  {indent}{text}");
+        if (secondLine is not null)
+        {
+            Console.ForegroundColor = ConsoleColor.DarkGray;
+            Console.WriteLine($"{new string(' ', TimeWidth + KindWidth + 2)}{indent}  {secondLine}");
+            Console.ResetColor();
+        }
     }
 }
