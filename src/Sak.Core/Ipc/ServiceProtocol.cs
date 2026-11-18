@@ -74,3 +74,21 @@ public sealed record ServiceStatus(
 
 /// <summary>Аргументы команды <c>monitor</c>: <c>continuous</c>, <c>sessions</c>, <c>pause</c>, <c>resume</c>.</summary>
 public sealed record MonitorArgs(string Action);
+
+/// <summary>
+/// Аргументы <c>session.start</c>: корневой процесс уже создан приостановленным (AGT-01),
+/// служба начинает сессию и включает сбор до того, как процесс продолжит работу.
+/// </summary>
+public sealed record SessionStartArgs(
+    string Program,
+    string Command,
+    Sessions.LaunchMethod LaunchMethod,
+    string WorkingDirectory,
+    Processes.ProcessKey Root,
+    string? RootImagePath);
+
+/// <summary>Аргументы <c>session.get</c>.</summary>
+public sealed record SessionIdArgs(Guid Id);
+
+/// <summary>Сессия и сколько по ней записано.</summary>
+public sealed record SessionInfo(Sessions.Session Session, long Processes, long FileEvents, long RegistryEvents);

@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Text;
 using Sak.Cli.Probe;
 using Sak.Cli.Service;
+using Sak.Cli.Sessions;
 
 namespace Sak.Cli;
 
@@ -16,8 +17,8 @@ internal static class Program
         root.Subcommands.Add(ProbeCommand.Create());
         root.Subcommands.Add(ServiceCommands.CreateService());
         root.Subcommands.Add(ServiceCommands.CreateMonitor());
-        root.Subcommands.Add(NotImplemented("run", "Запустить программу в сессии наблюдения"));
-        root.Subcommands.Add(NotImplemented("sessions", "Список сессий"));
+        root.Subcommands.Add(SessionCommands.CreateRun());
+        root.Subcommands.Add(SessionCommands.CreateList());
         root.Subcommands.Add(NotImplemented("report", "Отчёт по сессии"));
         root.Subcommands.Add(NotImplemented("rollback", "Откат изменений сессии"));
         root.Subcommands.Add(NotImplemented("who", "Какая программа создала файл или папку"));
