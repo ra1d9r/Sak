@@ -1,0 +1,87 @@
+namespace Sak.Storage;
+
+/// <summary>
+/// Миграции схемы. Номер версии хранится в <c>PRAGMA user_version</c>. Миграция применяется
+/// в одной транзакции; уже выпущенные миграции не меняются — только добавляются новые.
+/// </summary>
+/// <remarks>
+/// Время везде — UTC в тиках .NET (INTEGER): точное совпадение с <c>ProcessKey.CreatedUtc</c>
+/// без потерь на округлении. Ключ экземпляра процесса — пара (pid, created) (PRC-03).
+/// </remarks>
+internal static class Migrations
+{
+    public static readonly IReadOnlyList<Migration> All =
+    [
+        new(1, """
+            CREATE TABLE MonitoringPeriods (
+                id           INTEGER PRIMARY KEY,
+                mode         TEXT    NOT NULL,
+                started      INTEGER NOT NULL,
+                ended        INTEGER,
+                end_reason   TEXT,
+                events_lost  INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE Sessions (
+                id              TEXT    PRIMARY KEY,
+                program         TEXT    NOT NULL,
+                command         TEXT    NOT NULL,
+                launch_method   TEXT    NOT NULL,
+                working_dir     TEXT    NOT NULL,
+                root_pid        INTEGER,
+                root_created    INTEGER,
+                started         INTEGER NOT NULL,
+                ended           INTEGER,
+                status          TEXT    NOT NULL,
+                exit_code       INTEGER
+            );
+
+            CREATE TABLE ProcessInstances (
+                id              INTEGER PRIMARY KEY,
+                pid             INTEGER NOT NULL,
+                created         INTEGER NOT NULL,
+                parent_pid      INTEGER,
+                parent_created  INTEGER,
+                image_path      TEXT,
+                command_line    TEXT,
+                exited          INTEGER,
+                exit_code       INTEGER,
+                already_running INTEGER NOT NULL DEFAULT 0,
+                session_id      TEXT REFERENCES Sessions(id),
+                UNIQUE (pid, created)
+            );
+            CREATE INDEX ix_processes_session ON ProcessInstances(session_id);
+
+            CREATE TABLE FileEvents (
+                id           INTEGER PRIMARY KEY,
+                process_id   INTEGER NOT NULL REFERENCES ProcessInstances(id),
+                time         INTEGER NOT NULL,
+                operation    TEXT    NOT NULL,
+                path         TEXT    NOT NULL,
+                raw_path     TEXT    NOT NULL,
+                new_path     TEXT,
+                is_directory INTEGER NOT NULL DEFAULT 0,
+                session_id   TEXT REFERENCES Sessions(id)
+            );
+            CREATE INDEX ix_file_events_session ON FileEvents(session_id, time);
+            CREATE INDEX ix_file_events_path ON FileEvents(path);
+
+            CREATE TABLE RegistryEvents (
+                id           INTEGER PRIMARY KEY,
+                process_id   INTEGER NOT NULL REFERENCES ProcessInstances(id),
+                time         INTEGER NOT NULL,
+                operation    TEXT    NOT NULL,
+                key_path     TEXT    NOT NULL,
+                raw_key_path TEXT    NOT NULL,
+                value_name   TEXT,
+                container    TEXT,
+                session_id   TEXT REFERENCES Sessions(id)
+            );
+            CREATE INDEX ix_registry_events_session ON RegistryEvents(session_id, time);
+            """),
+    ];
+
+    public static int Latest => All[^1].Version;
+}
+
+internal sealed record Migration(int Version, string Sql);
