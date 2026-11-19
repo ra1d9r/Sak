@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Text;
 using Sak.Cli.Probe;
+using Sak.Cli.Service;
 
 namespace Sak.Cli;
 
@@ -13,6 +14,8 @@ internal static class Program
         var root = new RootCommand("Sak — мониторинг активности программ Windows");
 
         root.Subcommands.Add(ProbeCommand.Create());
+        root.Subcommands.Add(ServiceCommands.CreateService());
+        root.Subcommands.Add(ServiceCommands.CreateMonitor());
         root.Subcommands.Add(NotImplemented("run", "Запустить программу в сессии наблюдения"));
         root.Subcommands.Add(NotImplemented("sessions", "Список сессий"));
         root.Subcommands.Add(NotImplemented("report", "Отчёт по сессии"));
