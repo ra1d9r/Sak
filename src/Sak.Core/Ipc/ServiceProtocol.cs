@@ -70,7 +70,8 @@ public sealed record ServiceStatus(
     long EventsWritten,
     long EventsDropped,
     long EventsLost,
-    string DatabasePath);
+    string DatabasePath,
+    long DatabaseBytes = 0);
 
 /// <summary>Аргументы команды <c>monitor</c>: <c>continuous</c>, <c>sessions</c>, <c>pause</c>, <c>resume</c>.</summary>
 public sealed record MonitorArgs(string Action);
@@ -92,3 +93,12 @@ public sealed record SessionIdArgs(Guid Id);
 
 /// <summary>Сессия и сколько по ней записано.</summary>
 public sealed record SessionInfo(Sessions.Session Session, long Processes, long FileEvents, long RegistryEvents);
+
+/// <summary>
+/// Ответ <c>processes</c>: работающие процессы из таблицы сборщика (UI-03). Пока сбор не идёт,
+/// <see cref="Collecting"/> = <c>false</c> и список пуст — окно делает свой снимок.
+/// </summary>
+public sealed record ProcessList(bool Collecting, IReadOnlyList<LiveProcess> Processes);
+
+/// <summary>Работающий процесс глазами службы: время, путь и командная строка известны и без прав у окна.</summary>
+public sealed record LiveProcess(Processes.ProcessKey Key, int? ParentPid, string? ImagePath, string? CommandLine, Guid? SessionId);

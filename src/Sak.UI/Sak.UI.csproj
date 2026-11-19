@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Sak.Core\Sak.Core.csproj" />
     <ProjectReference Include="..\Sak.Collectors\Sak.Collectors.csproj" />
+    <!-- Sak.Service.exe рядом с окном: установка службы из «Настроек». -->
+    <ProjectReference Include="..\Sak.Service\Sak.Service.csproj" />
   </ItemGroup>
 
   <ItemGroup>

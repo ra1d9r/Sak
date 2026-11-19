@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Sak.Core.Events;
 using Sak.Core.Ipc;
 using Sak.Core.Processes;
@@ -28,6 +29,7 @@ internal sealed partial class SessionRouter(
     private readonly Lock _gate = new();
     private readonly Dictionary<ProcessKey, Guid> _scope = [];
     private readonly Dictionary<Guid, Tracked> _active = [];
+    private readonly ConcurrentDictionary<ProcessKey, LiveProcess> _live = new();
 
     /// <summary>Число активных сессий изменилось (включить или выключить сбор).</summary>
     public event Action<int>? ActiveChanged;
@@ -98,6 +100,17 @@ internal sealed partial class SessionRouter(
             }
         }
 
+        switch (systemEvent)
+        {
+            case ProcessStartedEvent started:
+                var instance = started.Instance;
+                _live[instance.Key] = new LiveProcess(instance.Key, instance.ParentKey?.Pid ?? instance.ParentPid, instance.ImagePath, instance.CommandLine, sessionId);
+                break;
+            case ProcessStoppedEvent stopped:
+                _live.TryRemove(stopped.Instance.Key, out _);
+                break;
+        }
+
         if (sessionId is not null || continuous())
         {
             writer.Publish(systemEvent, sessionId);
@@ -108,6 +121,12 @@ internal sealed partial class SessionRouter(
             _ = FinishAsync(finished);
         }
     }
+
+    /// <summary>Работающие процессы по событиям сборщика (UI-03); верны, пока идёт сбор.</summary>
+    public IReadOnlyList<LiveProcess> LiveProcesses() => [.. _live.Values];
+
+    /// <summary>Сбор начат заново: прежний список устарел, перечисление при старте заполнит новый.</summary>
+    public void ClearLive() => _live.Clear();
 
     /// <summary>Остановка службы: идущие сессии — прерванные (п. 4.4).</summary>
     public void InterruptAll(DateTime nowUtc)
