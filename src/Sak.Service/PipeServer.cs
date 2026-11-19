@@ -17,7 +17,8 @@ internal sealed partial class PipeServer(
     ILogger<PipeServer> logger,
     string pipeName = ServiceProtocol.PipeName)
 {
-    private const int MaxRequestLength = 64 * 1024;
+    // Каталог приложений (catalog.store) — сотни записей; 8 МБ с запасом.
+    private const int MaxRequestLength = 8 * 1024 * 1024;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {

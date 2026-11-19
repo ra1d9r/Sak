@@ -19,5 +19,8 @@ public sealed class AppServices
 
     public ServiceMonitor Service { get; }
 
-    public static AppServices Create() => new(UiSettingsStore.Default, new ThemeService(), new CatalogService(), new ServiceMonitor());
+    public static AppServices Create() => Create(new ServiceMonitor());
+
+    private static AppServices Create(ServiceMonitor service) =>
+        new(UiSettingsStore.Default, new ThemeService(), new CatalogService(service.Client), service);
 }

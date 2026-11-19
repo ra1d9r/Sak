@@ -17,11 +17,18 @@ public sealed class HomeViewModel : ObservableObject
     private string _sessionsDetails = string.Empty;
     private string _storageState = "…";
     private string _storageDetails = string.Empty;
+    private string _historyState = "…";
+    private string _historyDetails = string.Empty;
+    private readonly ServiceMonitor _service;
+    private readonly CatalogService _catalog;
+    private bool _loadingPeriods;
 
     public HomeViewModel(CatalogService catalog, ServiceMonitor service)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(service);
+        _service = service;
+        _catalog = catalog;
         catalog.Updated += (_, scan) => ShowCatalog(scan);
         if (catalog.Last is { } last)
         {
@@ -80,6 +87,47 @@ public sealed class HomeViewModel : ObservableObject
         private set => SetProperty(ref _storageDetails, value);
     }
 
+    /// <summary>Сколько за сутки шло наблюдение (FS-05).</summary>
+    public string HistoryState
+    {
+        get => _historyState;
+        private set => SetProperty(ref _historyState, value);
+    }
+
+    public string HistoryDetails
+    {
+        get => _historyDetails;
+        private set => SetProperty(ref _historyDetails, value);
+    }
+
+    /// <summary>
+    /// Сводка периодов наблюдения за сутки: сколько времени шёл сбор и что вне периодов
+    /// история неполная (FS-05).
+    /// </summary>
+    internal static (string State, string Details) History(IReadOnlyList<PeriodInfo> periods, DateTime nowUtc)
+    {
+        var from = nowUtc.AddDays(-1);
+        var covered = TimeSpan.Zero;
+        long lost = 0;
+        foreach (var p in periods)
+        {
+            var start = p.StartedUtc < from ? from : p.StartedUtc;
+            var end = p.EndedUtc ?? nowUtc;
+            if (end > start)
+            {
+                covered += end - start;
+            }
+
+            lost += p.EventsLost;
+        }
+
+        var share = covered.TotalHours / 24 * 100;
+        var state = covered.TotalMinutes < 1 ? "0 %" : string.Create(CultureInfo.CurrentCulture, $"{share:0.#} %");
+        var last = periods.Count == 0
+            ? "За сутки наблюдения не было."
+            : string.Create(CultureInfo.CurrentCulture, $"{Format.Plural(periods.Count, "период", "периода", "периодов")} за сутки, сбор шёл {covered:hh\\:mm}, потеряно событий ETW: {lost}.");
+        return (state, $"{last} Вне периодов наблюдения история неполная.");
+    }
     internal static (string State, string Details) Observation(ServiceStatus? status, bool installed)
     {
         if (status is null)
@@ -104,6 +152,12 @@ public sealed class HomeViewModel : ObservableObject
     {
         var status = service.Status;
         (ObservationState, ObservationDetails) = Observation(status, service.Installed);
+        _ = LoadPeriodsAsync(status is not null);
+        if (_catalog.Last is { } scan)
+        {
+            ShowCatalog(scan);
+        }
+
         if (status is null)
         {
             SessionsState = "—";
@@ -121,10 +175,73 @@ public sealed class HomeViewModel : ObservableObject
         StorageDetails = string.Create(CultureInfo.CurrentCulture, $"База {status.DatabasePath}; с запуска службы записано событий: {status.EventsWritten}.");
     }
 
+    private async Task LoadPeriodsAsync(bool available)
+    {
+        if (!available)
+        {
+            HistoryState = "—";
+            HistoryDetails = "Периоды наблюдения хранит служба. Без неё история событий не ведётся.";
+            return;
+        }
+
+        if (_loadingPeriods)
+        {
+            return;
+        }
+
+        _loadingPeriods = true;
+        try
+        {
+            var now = DateTime.UtcNow;
+            var periods = (await _service.Client.SendAsync("periods.list", new PeriodsArgs(now.AddDays(-1))).ConfigureAwait(true)).Read<List<PeriodInfo>>();
+            (HistoryState, HistoryDetails) = History(periods, now);
+        }
+        catch (Exception e) when (e is ServiceUnavailableException or System.IO.InvalidDataException or System.Text.Json.JsonException)
+        {
+            HistoryState = "—";
+        }
+        finally
+        {
+            _loadingPeriods = false;
+        }
+    }
+
     private void ShowCatalog(CatalogScan scan)
     {
         AppsCount = scan.Apps.Count.ToString(CultureInfo.CurrentCulture);
         var store = scan.CountBy(AppSource.Msix);
-        AppsDetails = $"{Format.Plural(scan.Apps.Count - store, "программа", "программы", "программ")} и {store} из Microsoft Store.";
+        AppsDetails = $"{Format.Plural(scan.Apps.Count - store, "программа", "программы", "программ")} и {store} из Microsoft Store."
+            + (_catalog.LastUpdate is { } update ? " " + Changes(update) : string.Empty);
+    }
+
+    internal static string Changes(CatalogUpdate u)
+    {
+        if (u.FirstScan)
+        {
+            return "Каталог сохранён: дальше Sak отмечает новые и исчезнувшие приложения.";
+        }
+
+        var parts = new List<string>();
+        if (u.Added > 0)
+        {
+            parts.Add($"новых {u.Added} ({string.Join(", ", u.AddedNames.Take(3))})");
+        }
+
+        if (u.Disappeared > 0)
+        {
+            parts.Add($"исчезло {u.Disappeared} ({string.Join(", ", u.DisappearedNames.Take(3))})");
+        }
+
+        if (u.VersionChanged > 0)
+        {
+            parts.Add($"обновлено {u.VersionChanged}");
+        }
+
+        if (u.PathMissing > 0)
+        {
+            parts.Add($"без папки установки {u.PathMissing}");
+        }
+
+        return parts.Count == 0 ? "С прошлого сканирования изменений нет." : "С прошлого сканирования: " + string.Join("; ", parts) + ".";
     }
 }
