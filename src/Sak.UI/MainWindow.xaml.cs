@@ -21,7 +21,7 @@ public partial class MainWindow
             .Register(() => new HomePage(new HomeViewModel(services.Catalog)))
             .Register(() => new AppsPage(new AppsViewModel(services.Catalog)))
             .Register(() => new ProcessesPage(new ProcessesViewModel()))
-            .Register(() => new SessionsPage())
+            .Register(() => new SessionsPage(new SessionsViewModel()))
             .Register(() => new SettingsPage(new SettingsViewModel(services.Theme, services.SettingsStore)));
         Navigation.SetPageProviderService(pages);
 

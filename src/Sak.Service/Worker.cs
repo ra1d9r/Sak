@@ -18,6 +18,8 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
     private SakDatabase _database = null!;
     private EventWriter _writer = null!;
     private MonitoringController _monitoring = null!;
+    private SessionRouter _router = null!;
+    private SessionStore _sessions = null!;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -30,12 +32,15 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         }
 
         // п. 4.4: после сбоя незавершённые сессии — прерванные, открытые периоды закрываются.
-        var interrupted = new SessionStore(_database).MarkInterrupted(DateTime.UtcNow);
+        _sessions = new SessionStore(_database);
+        var interrupted = _sessions.MarkInterrupted(DateTime.UtcNow);
         var abandoned = new MonitoringPeriods(_database).CloseAbandoned();
         LogStarted(logger, Version, ServiceConfig.DatabasePath, interrupted, abandoned);
 
         _writer = new EventWriter(_database, onError: e => LogWriteFailed(logger, e));
-        _monitoring = new MonitoringController(_writer, new MonitoringPeriods(_database), loggers.CreateLogger<MonitoringController>());
+        _router = new SessionRouter(_writer, _sessions, () => _monitoring.Mode == MonitoringMode.Continuous, loggers.CreateLogger<SessionRouter>());
+        _monitoring = new MonitoringController(_router, new MonitoringPeriods(_database), loggers.CreateLogger<MonitoringController>());
+        _router.ActiveChanged += _monitoring.SetActiveSessions;
         _monitoring.SetMode(_config.Mode);
 
         var pipe = new PipeServer(HandleAsync, _config.OwnerSid, loggers.CreateLogger<PipeServer>());
@@ -50,18 +55,51 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         finally
         {
             _monitoring.Shutdown("остановка службы");
+            _router.InterruptAll(DateTime.UtcNow);
             await _writer.DisposeAsync().ConfigureAwait(false);
             LogStopped(logger, _writer.Written, _writer.Dropped);
         }
     }
 
-    private Task<ServiceResponse> HandleAsync(ServiceRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(request.Command switch
+    private async Task<ServiceResponse> HandleAsync(ServiceRequest request, CancellationToken cancellationToken) => request.Command switch
+    {
+        "status" => ServiceResponse.Success(Status()),
+        "monitor" => Monitor(Args<MonitorArgs>(request)),
+        "session.start" => await StartSessionAsync(Args<SessionStartArgs>(request)).ConfigureAwait(false),
+        "session.get" => GetSession(Args<SessionIdArgs>(request).Id),
+        "sessions.list" => ServiceResponse.Success(_sessions.List(200).Select(Info).ToList()),
+        _ => ServiceResponse.Failure($"Неизвестная команда «{request.Command}»."),
+    };
+
+    /// <summary>
+    /// Начинает сессию и отвечает, когда сбор уже идёт: только после ответа клиент
+    /// продолжит приостановленный корневой процесс (AGT-01).
+    /// </summary>
+    private async Task<ServiceResponse> StartSessionAsync(SessionStartArgs args)
+    {
+        if (_monitoring.Paused)
         {
-            "status" => ServiceResponse.Success(Status()),
-            "monitor" => Monitor(Args<MonitorArgs>(request)),
-            _ => ServiceResponse.Failure($"Неизвестная команда «{request.Command}»."),
-        });
+            return ServiceResponse.Failure("Наблюдение на паузе: сессия не будет записана. Продолжите: sak monitor resume.");
+        }
+
+        var session = _router.Start(args, DateTime.UtcNow);
+        if (_monitoring.Collector is not { } collector
+            || await Task.WhenAny(collector.Ready, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false) != collector.Ready)
+        {
+            return ServiceResponse.Failure("Сбор событий не начался за 10 с.");
+        }
+
+        return ServiceResponse.Success(session);
+    }
+
+    private ServiceResponse GetSession(Guid id) =>
+        _sessions.Get(id) is { } session ? ServiceResponse.Success(Info(session)) : ServiceResponse.Failure($"Сессии {id} нет.");
+
+    private SessionInfo Info(Core.Sessions.Session session)
+    {
+        var counts = _sessions.Count(session.Id);
+        return new SessionInfo(session, counts.Processes, counts.FileEvents, counts.RegistryEvents);
+    }
 
     private ServiceStatus Status() => new(
         Version,
@@ -69,7 +107,7 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         _monitoring.Mode,
         _monitoring.Paused,
         _monitoring.Collecting,
-        _monitoring.ActiveSessions,
+        _router.Active,
         _monitoring.CollectingSinceUtc,
         _writer.Written,
         _writer.Dropped,

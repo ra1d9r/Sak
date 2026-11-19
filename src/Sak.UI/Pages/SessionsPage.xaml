@@ -3,14 +3,117 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-  Title="Сессии">
-  <StackPanel Margin="32,24,32,32">
-    <TextBlock Style="{StaticResource PageTitle}" Text="Сессии" />
+  Title="Сессии"
+  ScrollViewer.CanContentScroll="False">
+  <Page.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+  </Page.Resources>
+
+  <Grid Margin="32,24,32,24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Style="{StaticResource PageTitle}" Text="Сессии" />
+
     <ui:InfoBar
-      Title="Сессий пока нет"
+      Title="Служба Sak не запущена"
+      Grid.Row="1"
+      Margin="0,0,0,12"
       IsClosable="False"
-      IsOpen="True"
-      Message="Запись сессий появится вместе со службой Sak. Сейчас программу можно запустить под наблюдением командой «sak probe --run &lt;команда&gt;» от имени администратора."
-      Severity="Informational" />
-  </StackPanel>
+      IsOpen="{Binding ServiceMissing, Mode=OneWay}"
+      Message="Сессии записывает служба. Установите её командой «sak service install» (нужны права администратора)."
+      Severity="Warning" />
+
+    <ui:Card Grid.Row="2" Margin="0,0,0,12" Padding="20">
+      <StackPanel>
+        <TextBlock Style="{StaticResource SectionTitle}" Text="Новая сессия" />
+        <TextBlock
+          Margin="0,4,0,12"
+          Style="{StaticResource Caption}"
+          Text="Программа запускается в своём окне консоли. Она и все её потомки записываются: процессы, файлы, реестр. Всё внутри рабочей папки считается «в проекте»." />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <ui:TextBox
+            Grid.Column="0"
+            PlaceholderText="Команда, например: claude или npm install"
+            Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}">
+            <ui:TextBox.Icon>
+              <ui:SymbolIcon Symbol="WindowConsole20" />
+            </ui:TextBox.Icon>
+          </ui:TextBox>
+          <ui:TextBox
+            Grid.Column="2"
+            Margin="0,0,8,0"
+            PlaceholderText="Рабочая папка"
+            Text="{Binding WorkingDirectory, UpdateSourceTrigger=PropertyChanged}">
+            <ui:TextBox.Icon>
+              <ui:SymbolIcon Symbol="Folder24" />
+            </ui:TextBox.Icon>
+          </ui:TextBox>
+          <ui:Button Grid.Column="3" Command="{Binding BrowseCommand}" Content="Обзор…" />
+          <ui:Button
+            Grid.Column="5"
+            Appearance="Primary"
+            Command="{Binding StartCommand}"
+            Content="Запустить"
+            Icon="{ui:SymbolIcon Play24}" />
+        </Grid>
+        <TextBlock Margin="0,10,0,0" Text="{Binding Message}" Visibility="{Binding HasMessage, Converter={StaticResource Visible}}">
+          <TextBlock.Style>
+            <Style BasedOn="{StaticResource Body}" TargetType="TextBlock">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding MessageIsError}" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </StackPanel>
+    </ui:Card>
+
+    <Grid Grid.Row="3" Margin="0,4,0,8">
+      <TextBlock VerticalAlignment="Center" Style="{StaticResource SectionTitle}" Text="Записанные сессии" />
+      <ui:Button
+        HorizontalAlignment="Right"
+        Command="{Binding RefreshCommand}"
+        Content="Обновить"
+        Icon="{ui:SymbolIcon ArrowClockwise24}" />
+    </Grid>
+
+    <Grid Grid.Row="4">
+      <TextBlock
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Style="{StaticResource Caption}"
+        Text="Сессий пока нет. Запустите программу выше или командой «sak run -- &lt;команда&gt;»."
+        Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}" />
+      <ui:ListView ItemsSource="{Binding Sessions}" Visibility="{Binding ServiceAvailable, Converter={StaticResource Visible}}">
+        <ui:ListView.View>
+          <ui:GridView>
+            <GridViewColumn Width="125" DisplayMemberBinding="{Binding Started}" Header="Начало" />
+            <GridViewColumn Width="75" DisplayMemberBinding="{Binding Duration}" Header="Длит." />
+            <GridViewColumn Width="115" DisplayMemberBinding="{Binding Status}" Header="Статус" />
+            <GridViewColumn Width="75" DisplayMemberBinding="{Binding LaunchMethod}" Header="Запуск" />
+            <GridViewColumn Width="85" DisplayMemberBinding="{Binding Processes}" Header="Процессов" />
+            <GridViewColumn Width="65" DisplayMemberBinding="{Binding FileEvents}" Header="Файлы" />
+            <GridViewColumn Width="65" DisplayMemberBinding="{Binding RegistryEvents}" Header="Реестр" />
+            <GridViewColumn Width="260" DisplayMemberBinding="{Binding Command}" Header="Команда" />
+          </ui:GridView>
+        </ui:ListView.View>
+      </ui:ListView>
+    </Grid>
+  </Grid>
 </Page>
