@@ -13,6 +13,7 @@ public sealed class SessionReportViewModel
         Report = report;
         var s = report.Session;
         var names = report.Processes.ToDictionary(p => p.Key, p => p.Name);
+        string Show(string path) => DisplayPath(path, s.WorkingDirectory);
         string Who(IEnumerable<ProcessKey> keys) => string.Join(", ", keys.Select(k => names.TryGetValue(k, out var n) ? n : $"PID {k.Pid}").Distinct());
 
         Title = s.Command;
@@ -38,7 +39,7 @@ public sealed class SessionReportViewModel
         [
             .. report.Files.Select(f => new ChangeRow(
                 Zone(f.Zone),
-                f.Kind == FileChangeKind.Renamed && f.Counterpart is { } other ? $"{f.Path} ↔ {other}" : f.Path,
+                f.Kind == FileChangeKind.Renamed && f.Counterpart is { } other ? $"{Show(f.Path)} ↔ {Show(other)}" : Show(f.Path),
                 SessionMarkdown.Kind(f.Kind),
                 f.Confidence,
                 f.Basis,
@@ -46,10 +47,10 @@ public sealed class SessionReportViewModel
                 f.LastUtc.ToLocalTime().ToString("T", CultureInfo.CurrentCulture))),
             .. report.Noisy.Select(n => new ChangeRow(
                 Zone(n.Zone),
-                n.Folder,
-                $"сводка: {n.Files} файлов (создано {n.Creates}, изменено {n.Writes}, удалено {n.Deletes})",
+                Show(n.Folder),
+                $"сводка: {n.Files} файлов",
                 Confidence.Confirmed,
-                "шумная папка: события хранятся сводкой (FS-04)",
+                $"шумная папка, события хранятся сводкой (FS-04): создано {n.Creates}, изменено {n.Writes}, переименовано {n.Renames}, удалено {n.Deletes}",
                 string.Join(", ", n.Processes),
                 n.LastUtc.ToLocalTime().ToString("T", CultureInfo.CurrentCulture))),
         ];
@@ -130,6 +131,19 @@ public sealed class SessionReportViewModel
 
     public string SuggestedFileName() =>
         $"sak-{Report.Session.Program}-{Report.Session.StartedUtc.ToLocalTime():yyyyMMdd-HHmm}.md";
+
+    /// <summary>Путь в проекте — относительно рабочего каталога, в профиле — через «~».</summary>
+    internal static string DisplayPath(string path, string workingDirectory)
+    {
+        var project = ChangeZones.WithSeparator(workingDirectory);
+        if (path.StartsWith(project, StringComparison.OrdinalIgnoreCase))
+        {
+            return "." + path[(project.Length - 1)..];
+        }
+
+        var profile = ChangeZones.WithSeparator(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        return path.StartsWith(profile, StringComparison.OrdinalIgnoreCase) ? "~" + path[(profile.Length - 1)..] : path;
+    }
 
     private static string Zone(ChangeZone zone) => zone switch
     {
