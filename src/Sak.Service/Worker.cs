@@ -38,8 +38,20 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         LogStarted(logger, Version, ServiceConfig.DatabasePath, interrupted, abandoned);
 
         _writer = new EventWriter(_database, onError: e => LogWriteFailed(logger, e), noisy: new Core.Correlation.NoisyFolders(_config.NoisyFolders));
-        _router = new SessionRouter(_writer, _sessions, () => _monitoring.Mode == MonitoringMode.Continuous, loggers.CreateLogger<SessionRouter>());
-        _monitoring = new MonitoringController(_router, new MonitoringPeriods(_database), loggers.CreateLogger<MonitoringController>());
+        // HKCU и профиль — владельца, а не SYSTEM, от имени которой работает служба.
+        var owner = string.IsNullOrEmpty(_config.OwnerSid) ? null : _config.OwnerSid;
+        _router = new SessionRouter(
+            _writer,
+            _sessions,
+            () => _monitoring.Mode == MonitoringMode.Continuous,
+            loggers.CreateLogger<SessionRouter>(),
+            () => Collectors.SystemState.SystemStateReader.Read(owner),
+            new SystemChangeStore(_database));
+        _monitoring = new MonitoringController(
+            _router,
+            new Collectors.Etw.EtwCollectorOptions { CurrentUserSid = owner },
+            new MonitoringPeriods(_database),
+            loggers.CreateLogger<MonitoringController>());
         _router.ActiveChanged += _monitoring.SetActiveSessions;
         _monitoring.Starting += _router.ClearLive;
         _monitoring.SetMode(_config.Mode);

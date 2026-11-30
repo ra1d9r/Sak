@@ -14,6 +14,7 @@ namespace Sak.Service;
 /// </remarks>
 internal sealed partial class MonitoringController(
     IEventSink sink,
+    EtwCollectorOptions options,
     MonitoringPeriods periods,
     ILogger<MonitoringController> logger) : IDisposable
 {
@@ -122,7 +123,7 @@ internal sealed partial class MonitoringController(
     private void StartCollector(string mode)
     {
         Starting?.Invoke();
-        var collector = new EtwKernelCollector(sink, SessionName);
+        var collector = new EtwKernelCollector(sink, SessionName, options);
         var thread = new Thread(() => RunCollector(collector)) { Name = "Sak ETW", IsBackground = true };
         _collector = collector;
         _thread = thread;

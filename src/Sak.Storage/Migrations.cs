@@ -129,6 +129,31 @@ internal static class Migrations
             );
             CREATE INDEX ix_intents_session ON Intents(session_id, time);
             """),
+        new(4, """
+            -- Системные изменения сессии: разница снимков «до и после» (SYS-02, SYS-04, SYS-05).
+            CREATE TABLE SystemChanges (
+                id         INTEGER PRIMARY KEY,
+                session_id TEXT    NOT NULL REFERENCES Sessions(id),
+                time       INTEGER NOT NULL,
+                kind       TEXT    NOT NULL,
+                name       TEXT    NOT NULL,
+                change     TEXT    NOT NULL,
+                before     TEXT,
+                after      TEXT,
+                reg_key    TEXT,
+                reg_value  TEXT,
+                file_path  TEXT
+            );
+            CREATE INDEX ix_system_changes_session ON SystemChanges(session_id);
+
+            -- Пометки к сессии: что не удалось прочитать, почему отчёт неполный (UI-06).
+            CREATE TABLE SessionNotes (
+                id         INTEGER PRIMARY KEY,
+                session_id TEXT    NOT NULL REFERENCES Sessions(id),
+                time       INTEGER NOT NULL,
+                text       TEXT    NOT NULL
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

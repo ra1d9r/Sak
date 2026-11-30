@@ -33,7 +33,20 @@ public sealed class SessionReportViewModel
             warnings.Add("Сессия прервана: служба остановилась раньше программы, события после этого не записаны.");
         }
 
+        warnings.AddRange(report.Notes.Select(n => $"Снимок системы неполный: {n}."));
         Warning = warnings.Count == 0 ? null : string.Join(" ", warnings);
+
+        SystemChanges =
+        [
+            .. report.SystemChanges.Select(c => new ChangeRow(
+                SessionMarkdown.SystemKind(c.Kind),
+                c.Name,
+                SessionMarkdown.Change(c.Change),
+                c.Confidence,
+                $"{c.Basis}. Было: {c.Before ?? "—"}. Стало: {c.After ?? "—"}",
+                Who(c.Processes),
+                string.Empty)),
+        ];
 
         Changes =
         [
@@ -87,6 +100,7 @@ public sealed class SessionReportViewModel
             new SummaryItem("В рабочем каталоге", files.Count(f => f.Zone == ChangeZone.Project) + report.Noisy.Count(n => n.Zone == ChangeZone.Project)),
             new SummaryItem("Вне рабочего каталога", files.Count(f => f.Zone == ChangeZone.Outside) + report.Registry.Count(r => r.Zone == ChangeZone.Outside) + report.Noisy.Count(n => n.Zone == ChangeZone.Outside)),
             new SummaryItem("Система", files.Count(f => f.Zone == ChangeZone.System) + report.Registry.Count(r => r.Zone == ChangeZone.System) + report.Noisy.Count(n => n.Zone == ChangeZone.System)),
+            new SummaryItem("Системных изменений", report.SystemChanges.Count),
             new SummaryItem("Процессов", report.Processes.Count),
             new SummaryItem("Команд агента", Intents.Count),
         ];
@@ -118,6 +132,11 @@ public sealed class SessionReportViewModel
     public IReadOnlyList<ChangeRow> Changes { get; }
 
     public IReadOnlyList<ChangeRow> Registry { get; }
+
+    /// <summary>Автозапуск, службы, задачи, переменные окружения, пакеты (SYS-02, SYS-04).</summary>
+    public IReadOnlyList<ChangeRow> SystemChanges { get; }
+
+    public bool NoSystemChanges => SystemChanges.Count == 0;
 
     public IReadOnlyList<IntentRow> Intents { get; }
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Sak.Core.Processes;
 using Sak.Core.Sessions;
+using Sak.Core.SystemState;
 
 namespace Sak.Core.Correlation;
 
@@ -40,6 +41,12 @@ public static class SessionMarkdown
             md.AppendLine();
         }
 
+        foreach (var note in report.Notes)
+        {
+            md.AppendLine(CultureInfo.InvariantCulture, $"> ⚠ Снимок системы неполный: {Escape(note)}.");
+            md.AppendLine();
+        }
+
         md.AppendLine("## Сводка");
         md.AppendLine();
         md.AppendLine("| | Проект | Вне проекта | Система |");
@@ -47,6 +54,7 @@ public static class SessionMarkdown
         md.AppendLine(CultureInfo.InvariantCulture, $"| Файлы | {Count(report.Files, ChangeZone.Project)} | {Count(report.Files, ChangeZone.Outside)} | {Count(report.Files, ChangeZone.System)} |");
         md.AppendLine(CultureInfo.InvariantCulture, $"| Реестр | — | {report.Registry.Count(r => r.Zone == ChangeZone.Outside)} | {report.Registry.Count(r => r.Zone == ChangeZone.System)} |");
         md.AppendLine();
+        md.AppendLine(CultureInfo.InvariantCulture, $"Системных изменений (автозапуск, службы, задачи, переменные окружения, пакеты): {report.SystemChanges.Count}.");
         md.AppendLine(CultureInfo.InvariantCulture, $"Процессов: {report.Processes.Count}. Команд агента: {report.Intents.Count(i => i.Phase is "pre" or "prompt")}. Временных файлов: {report.TemporaryFiles.Count}. Шумных папок: {report.Noisy.Count} ({report.Noisy.Sum(n => n.Files)} файлов).");
         md.AppendLine();
 
@@ -60,6 +68,20 @@ public static class SessionMarkdown
             {
                 var tool = intent.Phase == "prompt" ? "запрос пользователя" : intent.Tool;
                 md.AppendLine(CultureInfo.InvariantCulture, $"| {Time(intent.TimeUtc)} | {Escape(tool)} | {Code(intent.Summary)} |");
+            }
+
+            md.AppendLine();
+        }
+
+        if (report.SystemChanges.Count > 0)
+        {
+            md.AppendLine("## Системные изменения");
+            md.AppendLine();
+            md.AppendLine("| Вид | Объект | Что | Было | Стало | Класс | Процесс |");
+            md.AppendLine("|---|---|---|---|---|---|---|");
+            foreach (var c in report.SystemChanges)
+            {
+                md.AppendLine(CultureInfo.InvariantCulture, $"| {SystemKind(c.Kind)} | {Code(c.Name)} | {Change(c.Change)} | {Code(Shorten(c.Before ?? string.Empty, 120))} | {Code(Shorten(c.After ?? string.Empty, 120))} | {Class(c.Confidence)} | {Processes(c.Processes, names)} |");
             }
 
             md.AppendLine();
@@ -198,6 +220,22 @@ public static class SessionMarkdown
         RegistryChangeKind.KeyDeleted => "ключ удалён",
         RegistryChangeKind.ValueSet => "значение записано",
         _ => "значение удалено",
+    };
+
+    public static string SystemKind(SystemObjectKind kind) => kind switch
+    {
+        SystemObjectKind.Autorun => "автозапуск",
+        SystemObjectKind.Service => "служба",
+        SystemObjectKind.ScheduledTask => "задача планировщика",
+        SystemObjectKind.Environment => "переменная окружения",
+        _ => "глобальный пакет",
+    };
+
+    public static string Change(SystemChangeKind kind) => kind switch
+    {
+        SystemChangeKind.Added => "добавлено",
+        SystemChangeKind.Removed => "удалено",
+        _ => "изменено",
     };
 
     public static string Status(Session s) => s.Status switch

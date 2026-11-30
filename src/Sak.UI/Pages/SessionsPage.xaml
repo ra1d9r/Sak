@@ -13,6 +13,11 @@
         <PropertyGroupDescription PropertyName="Zone" />
       </CollectionViewSource.GroupDescriptions>
     </CollectionViewSource>
+    <CollectionViewSource x:Key="SystemView" Source="{Binding Report.SystemChanges}">
+      <CollectionViewSource.GroupDescriptions>
+        <PropertyGroupDescription PropertyName="Zone" />
+      </CollectionViewSource.GroupDescriptions>
+    </CollectionViewSource>
     <CollectionViewSource x:Key="RegistryView" Source="{Binding Report.Registry}">
       <CollectionViewSource.GroupDescriptions>
         <PropertyGroupDescription PropertyName="Zone" />
@@ -241,6 +246,28 @@
                     </ui:ListView.View>
                   </ui:ListView>
                 </DockPanel>
+              </TabItem>
+              <TabItem Header="Системные изменения">
+                <Grid>
+                  <TextBlock
+                    Margin="4,12"
+                    Style="{StaticResource Caption}"
+                    Text="Автозапуск, службы, задачи планировщика, переменные окружения и глобальные пакеты не изменились."
+                    Visibility="{Binding NoSystemChanges, Converter={StaticResource Visible}}" />
+                  <ui:ListView ItemsSource="{Binding Source={StaticResource SystemView}}">
+                    <ui:ListView.GroupStyle>
+                      <StaticResource ResourceKey="ZoneGroup" />
+                    </ui:ListView.GroupStyle>
+                    <ui:ListView.View>
+                      <ui:GridView>
+                        <GridViewColumn Width="300" DisplayMemberBinding="{Binding Path}" Header="Объект" />
+                        <GridViewColumn Width="100" DisplayMemberBinding="{Binding What}" Header="Что" />
+                        <GridViewColumn Width="110" CellTemplate="{StaticResource ConfidenceCell}" Header="Класс" />
+                        <GridViewColumn Width="90" DisplayMemberBinding="{Binding Processes}" Header="Процесс" />
+                      </ui:GridView>
+                    </ui:ListView.View>
+                  </ui:ListView>
+                </Grid>
               </TabItem>
               <TabItem Header="Команды агента">
                 <Grid>

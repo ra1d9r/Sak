@@ -19,7 +19,14 @@ public sealed record SessionReport(
     IReadOnlyList<RegistryChange> Registry,
     IReadOnlyList<NoisyFolderSummary> Noisy,
     IReadOnlyList<AgentIntent> Intents,
-    long EventsLost);
+    long EventsLost)
+{
+    /// <summary>Системные изменения: автозапуск, службы, задачи, переменные окружения, пакеты (SYS-02, SYS-04).</summary>
+    public IReadOnlyList<ReportSystemChange> SystemChanges { get; init; } = [];
+
+    /// <summary>Что не удалось прочитать при снимках системы: отчёт в этой части может быть неполным (UI-06).</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
 
 /// <summary>Процесс сессии.</summary>
 /// <param name="App">Привязка к приложению каталога (PRC-06); <c>null</c>, если не найдена.</param>

@@ -3,6 +3,7 @@ using Sak.Core.Events;
 using Sak.Core.Ipc;
 using Sak.Core.Processes;
 using Sak.Core.Sessions;
+using Sak.Core.SystemState;
 using Sak.Storage;
 
 namespace Sak.Service;
@@ -21,7 +22,9 @@ internal sealed partial class SessionRouter(
     EventWriter writer,
     SessionStore sessions,
     Func<bool> continuous,
-    ILogger<SessionRouter> logger) : IEventSink
+    ILogger<SessionRouter> logger,
+    Func<SystemSnapshot>? snapshot = null,
+    SystemChangeStore? systemChanges = null) : IEventSink
 {
     /// <summary>Пауза перед тем, как считать сессию законченной: события приходят с задержкой до ~1 с.</summary>
     internal static readonly TimeSpan FinishGrace = TimeSpan.FromSeconds(3);
@@ -53,11 +56,14 @@ internal sealed partial class SessionRouter(
         ArgumentNullException.ThrowIfNull(args);
         var session = new Session(Guid.NewGuid(), args.Program, args.Command, args.LaunchMethod, args.WorkingDirectory, nowUtc, args.Root);
         sessions.Add(session);
+
+        // Снимок системных мест до того, как программа начнёт работать (SYS-05): корень ещё приостановлен.
+        var before = snapshot?.Invoke();
         int active;
         lock (_gate)
         {
             _scope[args.Root] = session.Id;
-            _active[session.Id] = new Tracked(session);
+            _active[session.Id] = new Tracked(session) { Before = before };
             active = _active.Count;
         }
 
@@ -176,6 +182,26 @@ internal sealed partial class SessionRouter(
         foreach (var tracked in active)
         {
             sessions.Update(tracked.Session with { EndedUtc = nowUtc, Status = SessionStatus.Interrupted });
+            SaveSystemChanges(tracked, nowUtc);
+        }
+    }
+
+    /// <summary>Снимок после сессии и разница со снимком до неё (SYS-02, SYS-04, SYS-05).</summary>
+    private void SaveSystemChanges(Tracked tracked, DateTime nowUtc)
+    {
+        if (tracked.Before is not { } before || snapshot is null || systemChanges is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var after = snapshot();
+            systemChanges.Save(tracked.Session.Id, SystemSnapshot.Compare(before, after), before.Problems.Concat(after.Problems), nowUtc);
+        }
+        catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or IOException)
+        {
+            LogUpdateFailed(logger, tracked.Session.Id, e);
         }
     }
 
@@ -185,6 +211,7 @@ internal sealed partial class SessionRouter(
         try
         {
             sessions.Update(tracked.Session with { EndedUtc = tracked.EndedUtc, Status = SessionStatus.Completed, ExitCode = tracked.ExitCode });
+            SaveSystemChanges(tracked, DateTime.UtcNow);
             LogFinished(logger, tracked.Session.Id, tracked.ExitCode);
         }
         catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
@@ -205,6 +232,9 @@ internal sealed partial class SessionRouter(
         public int? ExitCode { get; set; }
 
         public DateTime? EndedUtc { get; set; }
+
+        /// <summary>Снимок системных мест в начале сессии.</summary>
+        public SystemSnapshot? Before { get; init; }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Сессия {Id} начата: {Program}, корень {Root}")]
