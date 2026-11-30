@@ -12,7 +12,8 @@ public sealed record ReportSystemChange(
     string? After,
     Confidence Confidence,
     string Basis,
-    IReadOnlyList<ProcessKey> Processes);
+    IReadOnlyList<ProcessKey> Processes,
+    DateTime? TouchedUtc = null);
 
 /// <summary>
 /// Привязка разницы снимков «до и после» к событиям сессии.
@@ -41,6 +42,17 @@ public static class SystemChangeCorrelator
         {
             var item = change.Item;
             var processes = new List<ProcessKey>();
+            DateTime? touched = null;
+            void Touch(ProcessKey process, DateTime time)
+            {
+                if (!processes.Contains(process))
+                {
+                    processes.Add(process);
+                }
+
+                touched = touched is { } t && t <= time ? t : time;
+            }
+
             if (item.RegistryKey is { } key)
             {
                 var whole = item.RegistryValue is null;
@@ -50,9 +62,9 @@ public static class SystemChangeCorrelator
                         ? e.KeyPath.Equals(key, StringComparison.OrdinalIgnoreCase) || e.KeyPath.StartsWith(key + '\\', StringComparison.OrdinalIgnoreCase)
                         : e.KeyPath.Equals(key, StringComparison.OrdinalIgnoreCase)
                             && (whole || string.Equals(e.ValueName ?? string.Empty, item.RegistryValue, StringComparison.OrdinalIgnoreCase));
-                    if (hit && !processes.Contains(e.Process))
+                    if (hit)
                     {
-                        processes.Add(e.Process);
+                        Touch(e.Process, e.TimeUtc);
                     }
                 }
             }
@@ -65,9 +77,9 @@ public static class SystemChangeCorrelator
                     var hit = e.Path.Equals(path, StringComparison.OrdinalIgnoreCase)
                         || e.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
                         || (e.NewPath is { } np && (np.Equals(path, StringComparison.OrdinalIgnoreCase) || np.StartsWith(folder, StringComparison.OrdinalIgnoreCase)));
-                    if (hit && !processes.Contains(e.Process))
+                    if (hit)
                     {
-                        processes.Add(e.Process);
+                        Touch(e.Process, e.TimeUtc);
                     }
                 }
             }
@@ -77,7 +89,7 @@ public static class SystemChangeCorrelator
                 : change.Kind == SystemChangeKind.Added
                     ? (Confidence.Confirmed, "создано процессом сессии во время наблюдения")
                     : (Confidence.Observed, change.Kind == SystemChangeKind.Removed ? "удалено процессом сессии" : "изменено процессом сессии");
-            return new ReportSystemChange(item.Kind, item.Name, change.Kind, change.Before, change.After, confidence, basis, processes);
+            return new ReportSystemChange(item.Kind, item.Name, change.Kind, change.Before, change.After, confidence, basis, processes, touched);
         })];
     }
 }

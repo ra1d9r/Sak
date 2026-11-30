@@ -247,6 +247,25 @@
                   </ui:ListView>
                 </DockPanel>
               </TabItem>
+              <TabItem Header="Незаявленные эффекты">
+                <Grid>
+                  <TextBlock
+                    Margin="4,12"
+                    Style="{StaticResource Caption}"
+                    Text="Незаявленных эффектов нет: все изменения следуют из команд агента (или команд агента не было)."
+                    Visibility="{Binding NoUndeclared, Converter={StaticResource Visible}}" />
+                  <ui:ListView ItemsSource="{Binding Undeclared}">
+                    <ui:ListView.View>
+                      <ui:GridView>
+                        <GridViewColumn Width="200" DisplayMemberBinding="{Binding Command}" Header="Команда" />
+                        <GridViewColumn Width="220" DisplayMemberBinding="{Binding Effect}" Header="Эффект" />
+                        <GridViewColumn Width="110" DisplayMemberBinding="{Binding What}" Header="Что" />
+                        <GridViewColumn Width="220" DisplayMemberBinding="{Binding Reason}" Header="Почему" />
+                      </ui:GridView>
+                    </ui:ListView.View>
+                  </ui:ListView>
+                </Grid>
+              </TabItem>
               <TabItem Header="Системные изменения">
                 <Grid>
                   <TextBlock
@@ -281,7 +300,9 @@
                       <ui:GridView>
                         <GridViewColumn Width="80" DisplayMemberBinding="{Binding Time}" Header="Время" />
                         <GridViewColumn Width="110" DisplayMemberBinding="{Binding Tool}" Header="Инструмент" />
-                        <GridViewColumn Width="420" DisplayMemberBinding="{Binding Summary}" Header="Что" />
+                        <GridViewColumn Width="380" DisplayMemberBinding="{Binding Summary}" Header="Что" />
+                        <GridViewColumn Width="80" DisplayMemberBinding="{Binding Effects}" Header="Эффектов" />
+                        <GridViewColumn Width="100" DisplayMemberBinding="{Binding UndeclaredText}" Header="Незаявленных" />
                       </ui:GridView>
                     </ui:ListView.View>
                   </ui:ListView>

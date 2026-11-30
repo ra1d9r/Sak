@@ -60,14 +60,37 @@ public static class SessionMarkdown
 
         if (report.Intents.Count > 0)
         {
-            md.AppendLine("## Команды агента");
+            var declared = report.Declared;
+            var undeclared = declared.Undeclared.ToList();
+            md.AppendLine("## Заявлено ↔ сделано");
             md.AppendLine();
-            md.AppendLine("| Время | Инструмент | Что |");
-            md.AppendLine("|---|---|---|");
+            md.AppendLine(undeclared.Count == 0
+                ? "Незаявленных эффектов нет: все изменения следуют из команд агента."
+                : $"⚠ **Незаявленных эффектов: {undeclared.Count}** — изменения, которые не следуют явно из команд агента.");
+            md.AppendLine();
+            if (undeclared.Count > 0)
+            {
+                md.AppendLine("| Команда | Эффект | Что | Почему незаявленный |");
+                md.AppendLine("|---|---|---|---|");
+                foreach (var e in undeclared)
+                {
+                    var command = e.Intent is { } i ? declared.Commands[i].Intent : null;
+                    md.AppendLine(CultureInfo.InvariantCulture, $"| {Code(command is null ? string.Empty : $"{command.Tool}: {Shorten(command.Summary, 80)}")} | {Code(e.Name)} | {Escape(e.What)} | {Escape(e.Reason)} |");
+                }
+
+                md.AppendLine();
+            }
+
+            md.AppendLine("### Команды агента");
+            md.AppendLine();
+            md.AppendLine("| Время | Инструмент | Что | Эффектов | Незаявленных |");
+            md.AppendLine("|---|---|---|---:|---:|");
+            var effectsOf = declared.Commands.GroupBy(c => c.Intent).ToDictionary(g => g.Key, g => g.First());
             foreach (var intent in report.Intents.Where(i => i.Phase is "pre" or "prompt"))
             {
                 var tool = intent.Phase == "prompt" ? "запрос пользователя" : intent.Tool;
-                md.AppendLine(CultureInfo.InvariantCulture, $"| {Time(intent.TimeUtc)} | {Escape(tool)} | {Code(intent.Summary)} |");
+                var (count, bad) = effectsOf.TryGetValue(intent, out var c) ? (c.Effects.Count.ToString(CultureInfo.InvariantCulture), c.Undeclared > 0 ? $"⚠ {c.Undeclared}" : "0") : ("", "");
+                md.AppendLine(CultureInfo.InvariantCulture, $"| {Time(intent.TimeUtc)} | {Escape(tool)} | {Code(intent.Summary)} | {count} | {bad} |");
             }
 
             md.AppendLine();

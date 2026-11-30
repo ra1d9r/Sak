@@ -103,7 +103,7 @@ public sealed class SessionReports(SakDatabase database)
 
         var systemStore = new SystemChangeStore(database);
         var systemChanges = SystemChangeCorrelator.Attribute(systemStore.Changes(id), fileEvents, registryEvents);
-        return new SessionReport(
+        var report = new SessionReport(
             session,
             processes,
             [.. files.Where(f => f.Kind != FileChangeKind.Temporary)],
@@ -116,6 +116,7 @@ public sealed class SessionReports(SakDatabase database)
             SystemChanges = systemChanges,
             Notes = systemStore.Notes(id),
         };
+        return report with { Declared = IntentMatcher.Match(report) };
     }
 
     private static List<AppRef> Apps(SqliteConnection connection)
