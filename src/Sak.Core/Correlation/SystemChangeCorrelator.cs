@@ -28,6 +28,11 @@ public sealed record ReportSystemChange(
 /// или удалён → <b>наблюдалось</b>.</item>
 /// <item>Не затронут ни одним событием сессии → <b>предполагается</b>: изменилось за время
 /// сессии, но могло быть сделано другим приложением (сессии и фоновые программы идут параллельно).</item>
+/// <item>Ключ, открытый до начала наблюдения, ETW называет только адресом (<c>&lt;ключ 0x…&gt;</c>, D-007).
+/// Если имя значения такого события совпадает с именем значения ровно одного изменённого
+/// объекта снимка, событие относится к этому объекту (<see cref="ResolveUnnamedKeys"/>).</item>
+/// <item>Файл объекта внутри шумной папки, в которую писала сессия (сводка FS-04), — затронут:
+/// отдельных событий таких файлов нет, есть сводка.</item>
 /// </list>
 /// </remarks>
 public static class SystemChangeCorrelator
@@ -35,9 +40,11 @@ public static class SystemChangeCorrelator
     public static IReadOnlyList<ReportSystemChange> Attribute(
         IEnumerable<SystemChange> changes,
         IReadOnlyList<ObservedFileEvent> files,
-        IReadOnlyList<ObservedRegistryEvent> registry)
+        IReadOnlyList<ObservedRegistryEvent> registry,
+        IReadOnlyList<(string Folder, ProcessKey Process, DateTime FirstUtc)>? noisy = null)
     {
         ArgumentNullException.ThrowIfNull(changes);
+        noisy ??= [];
         return [.. changes.Select(change =>
         {
             var item = change.Item;
@@ -82,6 +89,14 @@ public static class SystemChangeCorrelator
                         Touch(e.Process, e.TimeUtc);
                     }
                 }
+
+                foreach (var (noisyFolder, process, first) in noisy)
+                {
+                    if (ChangeZones.IsUnder(path, ChangeZones.WithSeparator(noisyFolder)))
+                    {
+                        Touch(process, first);
+                    }
+                }
             }
 
             var (confidence, basis) = processes.Count == 0
@@ -91,5 +106,26 @@ public static class SystemChangeCorrelator
                     : (Confidence.Observed, change.Kind == SystemChangeKind.Removed ? "удалено процессом сессии" : "изменено процессом сессии");
             return new ReportSystemChange(item.Kind, item.Name, change.Kind, change.Before, change.After, confidence, basis, processes, touched);
         })];
+    }
+
+    /// <summary>Признак ключа без имени в событии реестра (D-007).</summary>
+    public static bool IsUnnamedKey(string keyPath) => keyPath.StartsWith("<ключ 0x", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Подставляет имя ключа из снимка в события безымянных ключей: по имени значения, если оно
+    /// совпадает ровно с одним изменённым объектом снимка в реестре.
+    /// </summary>
+    public static IReadOnlyList<ObservedRegistryEvent> ResolveUnnamedKeys(IReadOnlyList<ObservedRegistryEvent> registry, IEnumerable<SystemChange> changes)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        var byValue = changes
+            .Where(c => c.Item.RegistryKey is not null && c.Item.RegistryValue is { Length: > 0 })
+            .GroupBy(c => c.Item.RegistryValue!, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single().Item.RegistryKey!, StringComparer.OrdinalIgnoreCase);
+        return [.. registry.Select(e =>
+            IsUnnamedKey(e.KeyPath) && e.ValueName is { Length: > 0 } value && byValue.TryGetValue(value, out var key)
+                ? e with { KeyPath = key }
+                : e)];
     }
 }

@@ -210,7 +210,7 @@
             <ItemsControl Grid.Row="2" Margin="0,12,0,8" ItemsSource="{Binding Summary}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                  <UniformGrid Rows="1" />
+                  <UniformGrid Columns="4" />
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
