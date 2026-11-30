@@ -81,12 +81,24 @@ public sealed class SessionReportViewModel
                 r.LastUtc.ToLocalTime().ToString("T", CultureInfo.CurrentCulture))),
         ];
 
+        var commands = report.Declared.Commands.GroupBy(c => c.Intent).ToDictionary(g => g.Key, g => g.First());
         Intents =
         [
             .. report.Intents.Where(i => i.Phase is "pre" or "prompt").Select(i => new IntentRow(
                 i.TimeUtc.ToLocalTime().ToString("T", CultureInfo.CurrentCulture),
                 i.Phase == "prompt" ? "запрос" : i.Tool,
-                i.Summary)),
+                i.Summary,
+                commands.TryGetValue(i, out var c) ? c.Effects.Count : 0,
+                commands.TryGetValue(i, out var u) ? u.Undeclared : 0)),
+        ];
+
+        Undeclared =
+        [
+            .. report.Declared.Undeclared.Select(e => new UndeclaredRow(
+                e.Intent is { } index ? $"{report.Declared.Commands[index].Intent.Tool}: {report.Declared.Commands[index].Intent.Summary}" : string.Empty,
+                Show(e.Name),
+                e.What,
+                e.Reason)),
         ];
 
         var keys = report.Processes.Select(p => p.Key).ToHashSet();
@@ -103,6 +115,7 @@ public sealed class SessionReportViewModel
             new SummaryItem("Системных изменений", report.SystemChanges.Count),
             new SummaryItem("Процессов", report.Processes.Count),
             new SummaryItem("Команд агента", Intents.Count),
+            new SummaryItem("Незаявленных эффектов", report.Declared.Undeclared.Count()),
         ];
         TemporaryNote = report.TemporaryFiles.Count == 0
             ? null
@@ -141,6 +154,11 @@ public sealed class SessionReportViewModel
     public IReadOnlyList<IntentRow> Intents { get; }
 
     public bool HasIntents => Intents.Count > 0;
+
+    /// <summary>Незаявленные эффекты (AGT-05).</summary>
+    public IReadOnlyList<UndeclaredRow> Undeclared { get; }
+
+    public bool NoUndeclared => Undeclared.Count == 0;
 
     public bool NoIntents => Intents.Count == 0;
 
@@ -184,7 +202,13 @@ public sealed record ChangeRow(string Zone, string Path, string What, Confidence
     public bool IsAssumed => Confidence == Confidence.Assumed;
 }
 
-public sealed record IntentRow(string Time, string Tool, string Summary);
+public sealed record IntentRow(string Time, string Tool, string Summary, int Effects = 0, int Undeclared = 0)
+{
+    public string UndeclaredText => Undeclared > 0 ? $"⚠ {Undeclared}" : string.Empty;
+}
+
+/// <summary>Незаявленный эффект: команда, объект, что произошло, почему не следует из команды.</summary>
+public sealed record UndeclaredRow(string Command, string Effect, string What, string Reason);
 
 public sealed record SummaryItem(string Label, int Count);
 
