@@ -23,9 +23,15 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     private bool _messageIsError;
     private bool _serviceAvailable = true;
     private bool _busy;
+    private SessionRowViewModel? _selected;
+    private SessionReportViewModel? _report;
+    private string? _reportError;
+    private string _listSignature = string.Empty;
+    private bool _loadingReport;
 
     public SessionsViewModel()
     {
+        ExportCommand = new RelayCommand(Export, () => _report is not null);
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => !_busy && !string.IsNullOrWhiteSpace(_command) && Directory.Exists(_workingDirectory));
         BrowseCommand = new RelayCommand(Browse);
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync());
@@ -35,6 +41,45 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     public ObservableCollection<SessionRowViewModel> Sessions { get; } = [];
 
     public RelayCommand StartCommand { get; }
+
+    public RelayCommand ExportCommand { get; }
+
+    /// <summary>Выбранная сессия; её разбор — <see cref="Report"/>.</summary>
+    public SessionRowViewModel? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (SetProperty(ref _selected, value))
+            {
+                OnPropertyChanged(nameof(HasSelection));
+                Report = null;
+                _ = LoadReportAsync();
+            }
+        }
+    }
+
+    public bool HasSelection => _selected is not null;
+
+    /// <summary>Экран сессии (UI-03).</summary>
+    public SessionReportViewModel? Report
+    {
+        get => _report;
+        private set
+        {
+            SetProperty(ref _report, value);
+            OnPropertyChanged(nameof(HasReport));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    public bool HasReport => _report is not null;
+
+    public string? ReportError
+    {
+        get => _reportError;
+        private set => SetProperty(ref _reportError, value);
+    }
 
     public RelayCommand BrowseCommand { get; }
 
@@ -134,6 +179,64 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         }
     }
 
+    private async Task LoadReportAsync()
+    {
+        if (_selected is not { } row || _loadingReport)
+        {
+            return;
+        }
+
+        _loadingReport = true;
+        ReportError = null;
+        try
+        {
+            var response = await _client.SendAsync("session.report", new SessionIdArgs(row.Id)).ConfigureAwait(true);
+            if (_selected?.Id != row.Id)
+            {
+                return;
+            }
+
+            if (response.Ok)
+            {
+                Report = new SessionReportViewModel(response.Read<Core.Correlation.SessionReport>());
+            }
+            else
+            {
+                ReportError = response.Error;
+            }
+        }
+        catch (ServiceUnavailableException e)
+        {
+            ReportError = e.Message;
+        }
+        finally
+        {
+            _loadingReport = false;
+        }
+    }
+
+    private void Export()
+    {
+        if (_report is null)
+        {
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Отчёт по сессии",
+            FileName = _report.SuggestedFileName(),
+            Filter = "Markdown (*.md)|*.md",
+            DefaultExt = ".md",
+        };
+        if (dialog.ShowDialog() == true)
+        {
+            File.WriteAllText(dialog.FileName, _report.Markdown());
+            MessageIsError = false;
+            Message = $"Отчёт сохранён: {dialog.FileName}";
+        }
+    }
+
     private void ShowError(string text)
     {
         MessageIsError = true;
@@ -146,10 +249,26 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         {
             var list = (await _client.SendAsync("sessions.list").ConfigureAwait(true)).Read<List<SessionInfo>>();
             ServiceAvailable = true;
-            Sessions.Clear();
-            foreach (var info in list)
+
+            // Список перестраивается, только если что-то изменилось: иначе сбрасывался бы выбор.
+            var signature = string.Join(";", list.Select(i => $"{i.Session.Id}:{i.Session.Status}:{i.Processes}:{i.FileEvents}:{i.RegistryEvents}"));
+            if (signature != _listSignature)
             {
-                Sessions.Add(new SessionRowViewModel(info));
+                _listSignature = signature;
+                var selectedId = _selected?.Id;
+                Sessions.Clear();
+                foreach (var info in list)
+                {
+                    Sessions.Add(new SessionRowViewModel(info));
+                }
+
+                _selected = selectedId is { } id ? Sessions.FirstOrDefault(s => s.Id == id) : null;
+                OnPropertyChanged(nameof(Selected));
+                OnPropertyChanged(nameof(HasSelection));
+                if (_selected is not null)
+                {
+                    await LoadReportAsync().ConfigureAwait(true);
+                }
             }
         }
         catch (ServiceUnavailableException)

@@ -21,7 +21,7 @@ internal static class Program
         root.Subcommands.Add(SessionCommands.CreateRun());
         root.Subcommands.Add(SessionCommands.CreateList());
         root.Subcommands.Add(HookCommands.Create());
-        root.Subcommands.Add(NotImplemented("report", "Отчёт по сессии"));
+        root.Subcommands.Add(SessionCommands.CreateReport());
         root.Subcommands.Add(NotImplemented("rollback", "Откат изменений сессии"));
         root.Subcommands.Add(NotImplemented("who", "Какая программа создала файл или папку"));
 
