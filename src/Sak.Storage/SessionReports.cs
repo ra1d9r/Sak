@@ -116,7 +116,7 @@ public sealed class SessionReports(SakDatabase database)
             SystemChanges = systemChanges,
             Notes = systemStore.Notes(id),
         };
-        return report with { Declared = IntentMatcher.Match(report) };
+        return report with { Declared = IntentMatcher.Match(report), Alerts = SensitiveRules.Evaluate(report) };
     }
 
     private static List<AppRef> Apps(SqliteConnection connection)

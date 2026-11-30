@@ -169,6 +169,15 @@ internal sealed partial class SessionRouter(
     /// <summary>Сбор начат заново: прежний список устарел, перечисление при старте заполнит новый.</summary>
     public void ClearLive() => _live.Clear();
 
+    /// <summary>Идущие сессии.</summary>
+    public IReadOnlyList<Guid> ActiveIds()
+    {
+        lock (_gate)
+        {
+            return [.. _active.Keys];
+        }
+    }
+
     /// <summary>Остановка службы: идущие сессии — прерванные (п. 4.4).</summary>
     public void InterruptAll(DateTime nowUtc)
     {

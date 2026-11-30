@@ -58,5 +58,8 @@
         </ui:NavigationViewItem>
       </ui:NavigationView.FooterMenuItems>
     </ui:NavigationView>
+
+    <!-- Уведомления о чувствительных зонах в идущих сессиях (AGT-06). -->
+    <ui:SnackbarPresenter x:Name="Snackbars" Grid.Row="1" VerticalAlignment="Bottom" />
   </Grid>
 </ui:FluentWindow>

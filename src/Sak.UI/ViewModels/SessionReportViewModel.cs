@@ -92,6 +92,19 @@ public sealed class SessionReportViewModel
                 commands.TryGetValue(i, out var u) ? u.Undeclared : 0)),
         ];
 
+        Alerts =
+        [
+            .. report.Alerts.Select(a => new AlertRow(
+                a.Severity == AlertSeverity.Critical ? "критично" : "внимание",
+                a.Severity == AlertSeverity.Critical,
+                a.Title,
+                Show(a.Target),
+                a.What,
+                a.Process,
+                a.TimeUtc?.ToLocalTime().ToString("T", CultureInfo.CurrentCulture) ?? "—",
+                a.Command ?? string.Empty)),
+        ];
+
         Undeclared =
         [
             .. report.Declared.Undeclared.Select(e => new UndeclaredRow(
@@ -116,6 +129,7 @@ public sealed class SessionReportViewModel
             new SummaryItem("Процессов", report.Processes.Count),
             new SummaryItem("Команд агента", Intents.Count),
             new SummaryItem("Незаявленных эффектов", report.Declared.Undeclared.Count()),
+            new SummaryItem("Чувствительные зоны", report.Alerts.Count),
         ];
         TemporaryNote = report.TemporaryFiles.Count == 0
             ? null
@@ -154,6 +168,11 @@ public sealed class SessionReportViewModel
     public IReadOnlyList<IntentRow> Intents { get; }
 
     public bool HasIntents => Intents.Count > 0;
+
+    /// <summary>Срабатывания правил чувствительных зон (AGT-06).</summary>
+    public IReadOnlyList<AlertRow> Alerts { get; }
+
+    public bool NoAlerts => Alerts.Count == 0;
 
     /// <summary>Незаявленные эффекты (AGT-05).</summary>
     public IReadOnlyList<UndeclaredRow> Undeclared { get; }
@@ -206,6 +225,9 @@ public sealed record IntentRow(string Time, string Tool, string Summary, int Eff
 {
     public string UndeclaredText => Undeclared > 0 ? $"⚠ {Undeclared}" : string.Empty;
 }
+
+/// <summary>Срабатывание правила чувствительной зоны.</summary>
+public sealed record AlertRow(string Level, bool IsCritical, string Rule, string Target, string What, string Process, string Time, string Command);
 
 /// <summary>Незаявленный эффект: команда, объект, что произошло, почему не следует из команды.</summary>
 public sealed record UndeclaredRow(string Command, string Effect, string What, string Reason);

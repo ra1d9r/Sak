@@ -25,8 +25,10 @@ public partial class MainWindow
             .Register(() => new SettingsPage(new SettingsViewModel(services.Theme, services.SettingsStore, services.Service)));
         Navigation.SetPageProviderService(pages);
 
+        var notifier = new AlertNotifier(services.Service, Snackbars);
         Loaded += (_, _) =>
         {
+            notifier.Start();
             Navigation.Navigate(typeof(HomePage));
 
             // Каталог сканируется сразу: главная показывает число приложений.
