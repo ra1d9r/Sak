@@ -25,6 +25,57 @@ internal static class SessionCommands
         return run;
     }
 
+    /// <summary><c>sak report &lt;id|last&gt; [--out файл.md]</c> — отчёт по сессии в Markdown (CLI-02, AGT-07).</summary>
+    public static Command CreateReport()
+    {
+        var id = new Argument<string>("сессия") { Description = "Идентификатор сессии (можно начало) или last — последняя" };
+        var output = new Option<FileInfo?>("--out") { Description = "Записать отчёт в файл вместо вывода на экран" };
+        var report = new Command("report", "Отчёт по сессии в Markdown: команды агента, процессы, изменения по зонам") { id, output };
+        report.SetAction(async (result, token) =>
+        {
+            var client = new ServiceClient();
+            try
+            {
+                var sessions = (await client.SendAsync("sessions.list", null, token).ConfigureAwait(false)).Read<List<SessionInfo>>();
+                var wanted = result.GetValue(id)!;
+                var matches = wanted == "last"
+                    ? sessions.Take(1).ToList()
+                    : sessions.Where(s => s.Session.Id.ToString().StartsWith(wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (matches.Count != 1)
+                {
+                    Console.Error.WriteLine(matches.Count == 0 ? $"sak report: сессия «{wanted}» не найдена." : $"sak report: «{wanted}» подходит к {matches.Count} сессиям — уточните.");
+                    return 1;
+                }
+
+                var response = await client.SendAsync("session.report", new SessionIdArgs(matches[0].Session.Id), token).ConfigureAwait(false);
+                if (!response.Ok)
+                {
+                    Console.Error.WriteLine($"sak report: {response.Error}");
+                    return 1;
+                }
+
+                var markdown = Core.Correlation.SessionMarkdown.Render(response.Read<Core.Correlation.SessionReport>());
+                if (result.GetValue(output) is { } file)
+                {
+                    await File.WriteAllTextAsync(file.FullName, markdown, token).ConfigureAwait(false);
+                    Console.WriteLine($"Отчёт записан: {file.FullName}");
+                }
+                else
+                {
+                    Console.Write(markdown);
+                }
+
+                return 0;
+            }
+            catch (ServiceUnavailableException e)
+            {
+                Console.Error.WriteLine($"sak report: {e.Message}");
+                return 1;
+            }
+        });
+        return report;
+    }
+
     public static Command CreateList()
     {
         var list = new Command("sessions", "Список сессий наблюдения");
