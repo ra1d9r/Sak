@@ -161,3 +161,6 @@ public sealed record IntentArgs(
 
 /// <summary>Ответ <c>intent.add</c>: к какой сессии отнесено намерение; <c>null</c> — ни к какой.</summary>
 public sealed record IntentResult(Guid? SessionId);
+
+/// <summary>Ответ <c>alerts.active</c>: срабатывания правил чувствительных зон в идущих сессиях (AGT-06).</summary>
+public sealed record SessionAlerts(Guid SessionId, string Command, IReadOnlyList<Correlation.SensitiveAlert> Alerts);

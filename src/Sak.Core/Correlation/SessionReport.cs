@@ -29,6 +29,9 @@ public sealed record SessionReport(
 
     /// <summary>«Заявлено ↔ сделано» (AGT-05); пусто, если команд агента нет.</summary>
     public DeclaredReport Declared { get; init; } = DeclaredReport.Empty;
+
+    /// <summary>Срабатывания правил чувствительных зон (AGT-06).</summary>
+    public IReadOnlyList<SensitiveAlert> Alerts { get; init; } = [];
 }
 
 /// <summary>Процесс сессии.</summary>

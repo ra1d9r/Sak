@@ -83,6 +83,7 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
             ? ServiceResponse.Success(report)
             : ServiceResponse.Failure("Сессия не найдена."),
         "intent.add" => AddIntent(Args<IntentArgs>(request)),
+        "alerts.active" => ServiceResponse.Success(ActiveAlerts()),
         "session.get" => GetSession(Args<SessionIdArgs>(request).Id),
         "processes" => ServiceResponse.Success(new ProcessList(_monitoring.Collecting, _monitoring.Collecting ? _router.LiveProcesses() : [])),
         "catalog.store" => ServiceResponse.Success(new CatalogStore(_database).Apply(Args<CatalogStoreArgs>(request).Apps, DateTime.UtcNow)),
@@ -111,6 +112,22 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         }
 
         return ServiceResponse.Success(session);
+    }
+
+    /// <summary>Срабатывания правил в идущих сессиях — для уведомлений окна (AGT-06).</summary>
+    private List<SessionAlerts> ActiveAlerts()
+    {
+        var reports = new SessionReports(_database);
+        var result = new List<SessionAlerts>();
+        foreach (var id in _router.ActiveIds())
+        {
+            if (reports.Build(id) is { Alerts.Count: > 0 } report)
+            {
+                result.Add(new SessionAlerts(id, report.Session.Command, report.Alerts));
+            }
+        }
+
+        return result;
     }
 
     private ServiceResponse AddIntent(IntentArgs intent)

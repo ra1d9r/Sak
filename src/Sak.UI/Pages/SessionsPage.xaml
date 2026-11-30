@@ -247,6 +247,47 @@
                   </ui:ListView>
                 </DockPanel>
               </TabItem>
+              <TabItem Header="Чувствительные зоны">
+                <Grid>
+                  <TextBlock
+                    Margin="4,12"
+                    Style="{StaticResource Caption}"
+                    Text="Правила чувствительных зон не сработали: ключи SSH, браузеры, учётные данные, PATH, автозапуск, службы, планировщик и брандмауэр не затронуты."
+                    TextWrapping="Wrap"
+                    Visibility="{Binding NoAlerts, Converter={StaticResource Visible}}" />
+                  <ui:ListView ItemsSource="{Binding Alerts}">
+                    <ui:ListView.View>
+                      <ui:GridView>
+                        <GridViewColumn Width="80" Header="Уровень">
+                          <GridViewColumn.CellTemplate>
+                            <DataTemplate DataType="{x:Type vm:AlertRow}">
+                              <TextBlock Text="{Binding Level}">
+                                <TextBlock.Style>
+                                  <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding IsCritical}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </DataTemplate>
+                          </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Width="150" DisplayMemberBinding="{Binding Rule}" Header="Правило" />
+                        <GridViewColumn Width="230" DisplayMemberBinding="{Binding Target}" Header="Объект" />
+                        <GridViewColumn Width="110" DisplayMemberBinding="{Binding What}" Header="Что" />
+                        <GridViewColumn Width="110" DisplayMemberBinding="{Binding Process}" Header="Процесс" />
+                        <GridViewColumn Width="70" DisplayMemberBinding="{Binding Time}" Header="Время" />
+                        <GridViewColumn Width="200" DisplayMemberBinding="{Binding Command}" Header="Команда агента" />
+                      </ui:GridView>
+                    </ui:ListView.View>
+                  </ui:ListView>
+                </Grid>
+              </TabItem>
               <TabItem Header="Незаявленные эффекты">
                 <Grid>
                   <TextBlock

@@ -47,6 +47,21 @@ public static class SessionMarkdown
             md.AppendLine();
         }
 
+        if (report.Alerts.Count > 0)
+        {
+            md.AppendLine(CultureInfo.InvariantCulture, $"## ⚠ Чувствительные зоны ({report.Alerts.Count})");
+            md.AppendLine();
+            md.AppendLine("| Уровень | Правило | Событие |");
+            md.AppendLine("|---|---|---|");
+            foreach (var alert in report.Alerts)
+            {
+                var level = alert.Severity == AlertSeverity.Critical ? "**критично**" : "внимание";
+                md.AppendLine(CultureInfo.InvariantCulture, $"| {level} | {Escape(alert.Title)} | {Escape(SensitiveRules.Describe(alert, zone))} |");
+            }
+
+            md.AppendLine();
+        }
+
         md.AppendLine("## Сводка");
         md.AppendLine();
         md.AppendLine("| | Проект | Вне проекта | Система |");
