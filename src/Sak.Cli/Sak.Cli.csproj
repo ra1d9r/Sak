@@ -12,6 +12,8 @@
     <ProjectReference Include="..\Sak.Collectors\Sak.Collectors.csproj" />
     <!-- Sak.Service.exe рядом с sak.exe: установка службы (sak service install). -->
     <ProjectReference Include="..\Sak.Service\Sak.Service.csproj" />
+    <!-- sak-hook.exe рядом с sak.exe: хуки Claude Code (sak hooks install). -->
+    <ProjectReference Include="..\Sak.HookBridge\Sak.HookBridge.csproj" />
   </ItemGroup>
 
   <ItemGroup>

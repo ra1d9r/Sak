@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>Exe</OutputType>
     <RootNamespace>Sak.HookBridge</RootNamespace>
     <AssemblyName>sak-hook</AssemblyName>
@@ -9,6 +10,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sak.Core\Sak.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sak.Tests" />
   </ItemGroup>
 
 </Project>

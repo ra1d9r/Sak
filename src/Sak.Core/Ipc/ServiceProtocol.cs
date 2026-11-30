@@ -142,3 +142,22 @@ public sealed record PeriodsArgs(DateTime FromUtc);
 
 /// <summary>Период наблюдения для окна (FS-05).</summary>
 public sealed record PeriodInfo(string Mode, DateTime StartedUtc, DateTime? EndedUtc, string? EndReason, long EventsLost);
+
+/// <summary>
+/// Аргументы <c>intent.add</c> (AGT-04): намерение агента из хука. Сессия определяется по
+/// цепочке предков процесса хука (первый предок из сессии), иначе — по рабочему каталогу.
+/// </summary>
+/// <param name="Phase">pre — перед инструментом, post — после, prompt — запрос пользователя.</param>
+/// <param name="Ancestors">Предки процесса хука от ближайшего: оболочка, агент, …</param>
+public sealed record IntentArgs(
+    DateTime TimeUtc,
+    string Agent,
+    string Phase,
+    string Tool,
+    string Summary,
+    string? Details,
+    string? WorkingDirectory,
+    IReadOnlyList<Processes.ProcessKey> Ancestors);
+
+/// <summary>Ответ <c>intent.add</c>: к какой сессии отнесено намерение; <c>null</c> — ни к какой.</summary>
+public sealed record IntentResult(Guid? SessionId);

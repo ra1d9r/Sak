@@ -70,6 +70,7 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         "session.report" => new SessionReports(_database).Build(Args<SessionIdArgs>(request).Id) is { } report
             ? ServiceResponse.Success(report)
             : ServiceResponse.Failure("Сессия не найдена."),
+        "intent.add" => AddIntent(Args<IntentArgs>(request)),
         "session.get" => GetSession(Args<SessionIdArgs>(request).Id),
         "processes" => ServiceResponse.Success(new ProcessList(_monitoring.Collecting, _monitoring.Collecting ? _router.LiveProcesses() : [])),
         "catalog.store" => ServiceResponse.Success(new CatalogStore(_database).Apply(Args<CatalogStoreArgs>(request).Apps, DateTime.UtcNow)),
@@ -98,6 +99,13 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         }
 
         return ServiceResponse.Success(session);
+    }
+
+    private ServiceResponse AddIntent(IntentArgs intent)
+    {
+        var session = _router.SessionOf(intent.Ancestors, intent.WorkingDirectory);
+        new IntentStore(_database).Add(intent, session);
+        return ServiceResponse.Success(new IntentResult(session));
     }
 
     private ServiceResponse GetSession(Guid id) =>
