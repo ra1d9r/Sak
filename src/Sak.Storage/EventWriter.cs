@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
+using Sak.Core.Correlation;
 using Sak.Core.Events;
 using Sak.Core.Processes;
 
@@ -28,16 +29,21 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
     private readonly Action<Exception>? _onError;
     private readonly Dictionary<ProcessKey, long> _processIds = [];
     private readonly Task _loop;
+    private readonly NoisyFolders? _noisy;
+    private readonly NoisyAggregates _aggregates = new();
+    private long _aggregated;
     private long _written;
     private long _dropped;
     private long _batches;
     private long _failedBatches;
 
-    public EventWriter(SakDatabase database, int capacity = 200_000, Action<Exception>? onError = null)
+    /// <param name="noisy">Шумные каталоги (FS-04): их события пишутся сводкой; <c>null</c> — каждое событие.</param>
+    public EventWriter(SakDatabase database, int capacity = 200_000, Action<Exception>? onError = null, NoisyFolders? noisy = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         _database = database;
         _onError = onError;
+        _noisy = noisy;
         _queue = Channel.CreateBounded<StoredEvent>(new BoundedChannelOptions(capacity)
         {
             SingleReader = true,
@@ -57,13 +63,17 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
 
     public long FailedBatches => Interlocked.Read(ref _failedBatches);
 
+    /// <summary>Файловых событий, вошедших в сводки шумных папок вместо отдельных строк.</summary>
+    public long Aggregated => Interlocked.Read(ref _aggregated);
+
     public void Publish(SystemEvent systemEvent) => Publish(systemEvent, null);
 
     /// <param name="sessionId">Сессия, к которой относится событие; <c>null</c> — вне сессий.</param>
-    public void Publish(SystemEvent systemEvent, Guid? sessionId)
+    /// <param name="workingDirectory">Рабочий каталог сессии — для правил шумных папок «только в проекте».</param>
+    public void Publish(SystemEvent systemEvent, Guid? sessionId, string? workingDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(systemEvent);
-        if (!_queue.Writer.TryWrite(new StoredEvent(systemEvent, sessionId)))
+        if (!_queue.Writer.TryWrite(new StoredEvent(systemEvent, sessionId, workingDirectory)))
         {
             Interlocked.Increment(ref _dropped);
         }
@@ -110,9 +120,10 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
         using var transaction = connection.BeginTransaction();
         using var commands = new BatchCommands(connection, transaction);
         var added = new List<ProcessKey>();
+        var touched = new HashSet<NoisyAggregates.Key>();
         try
         {
-            foreach (var (systemEvent, sessionId) in batch)
+            foreach (var (systemEvent, sessionId, workingDirectory) in batch)
             {
                 switch (systemEvent)
                 {
@@ -122,6 +133,12 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
                     case ProcessStoppedEvent stopped:
                         Remember(stopped.Instance.Key, commands.UpsertProcess(stopped.Instance, alreadyRunning: false, sessionId), added);
                         break;
+                    case FileEvent file when _noisy?.RootOf(file.Path, workingDirectory) is { } root:
+                        var key = new NoisyAggregates.Key(root, ProcessId(file.Process, sessionId, commands, added), sessionId);
+                        _aggregates.Add(key, file);
+                        touched.Add(key);
+                        Interlocked.Increment(ref _aggregated);
+                        break;
                     case FileEvent file:
                         commands.InsertFile(file, ProcessId(file.Process, sessionId, commands, added), sessionId);
                         break;
@@ -129,6 +146,11 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
                         commands.InsertRegistry(registry, ProcessId(registry.Process, sessionId, commands, added), sessionId);
                         break;
                 }
+            }
+
+            foreach (var key in touched)
+            {
+                commands.UpsertAggregate(key, _aggregates.TakeDelta(key));
             }
 
             transaction.Commit();
@@ -165,7 +187,7 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
         }
     }
 
-    private readonly record struct StoredEvent(SystemEvent Event, Guid? SessionId);
+    private readonly record struct StoredEvent(SystemEvent Event, Guid? SessionId, string? WorkingDirectory);
 
     /// <summary>Подготовленные команды пакета.</summary>
     private sealed class BatchCommands : IDisposable
@@ -173,6 +195,7 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
         private readonly SqliteCommand _process;
         private readonly SqliteCommand _file;
         private readonly SqliteCommand _registry;
+        private readonly SqliteCommand _aggregate;
 
         public BatchCommands(SqliteConnection connection, SqliteTransaction transaction)
         {
@@ -195,6 +218,19 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
                 VALUES ($process, $time, $operation, $path, $raw_path, $new_path, $is_directory, $session);
                 """,
                 "$process", "$time", "$operation", "$path", "$raw_path", "$new_path", "$is_directory", "$session");
+            _aggregate = Create(connection, transaction, """
+                INSERT INTO FileAggregates (folder, process_id, session_id, files, creates, writes, renames, deletes, first, last)
+                VALUES ($folder, $process, $session, $files, $creates, $writes, $renames, $deletes, $first, $last)
+                ON CONFLICT (folder, process_id, session_id) DO UPDATE SET
+                    files = excluded.files,
+                    creates = creates + excluded.creates,
+                    writes = writes + excluded.writes,
+                    renames = renames + excluded.renames,
+                    deletes = deletes + excluded.deletes,
+                    first = min(first, excluded.first),
+                    last = max(last, excluded.last);
+                """,
+                "$folder", "$process", "$session", "$files", "$creates", "$writes", "$renames", "$deletes", "$first", "$last");
             _registry = Create(connection, transaction, """
                 INSERT INTO RegistryEvents (process_id, time, operation, key_path, raw_key_path, value_name, container, session_id)
                 VALUES ($process, $time, $operation, $key_path, $raw_key_path, $value_name, $container, $session);
@@ -246,8 +282,25 @@ public sealed class EventWriter : IEventSink, IAsyncDisposable
             _registry.ExecuteNonQuery();
         }
 
+        public void UpsertAggregate(NoisyAggregates.Key key, NoisyAggregates.Delta delta)
+        {
+            var p = _aggregate.Parameters;
+            p["$folder"].Value = key.Folder;
+            p["$process"].Value = key.ProcessId;
+            p["$session"].Value = key.SessionId?.ToString() ?? string.Empty;
+            p["$files"].Value = delta.Files;
+            p["$creates"].Value = delta.Creates;
+            p["$writes"].Value = delta.Writes;
+            p["$renames"].Value = delta.Renames;
+            p["$deletes"].Value = delta.Deletes;
+            p["$first"].Value = DbTime.ToDb(delta.First);
+            p["$last"].Value = DbTime.ToDb(delta.Last);
+            _aggregate.ExecuteNonQuery();
+        }
+
         public void Dispose()
         {
+            _aggregate.Dispose();
             _process.Dispose();
             _file.Dispose();
             _registry.Dispose();

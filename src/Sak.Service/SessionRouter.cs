@@ -31,6 +31,9 @@ internal sealed partial class SessionRouter(
     private readonly Dictionary<Guid, Tracked> _active = [];
     private readonly ConcurrentDictionary<ProcessKey, LiveProcess> _live = new();
 
+    // Рабочие каталоги сессий — для правил шумных папок «только в проекте» (FS-04).
+    private readonly ConcurrentDictionary<Guid, string> _workingDirectories = new();
+
     /// <summary>Число активных сессий изменилось (включить или выключить сбор).</summary>
     public event Action<int>? ActiveChanged;
 
@@ -59,7 +62,8 @@ internal sealed partial class SessionRouter(
         }
 
         // Запуск корня прошёл до регистрации сессии — записываем корень явно; сборщик дополнит его.
-        writer.Publish(new ProcessStartedEvent(nowUtc, new ProcessInstance(args.Root, null, args.RootImagePath, args.Command)), session.Id);
+        _workingDirectories[session.Id] = session.WorkingDirectory;
+        writer.Publish(new ProcessStartedEvent(nowUtc, new ProcessInstance(args.Root, null, args.RootImagePath, args.Command)), session.Id, session.WorkingDirectory);
         LogStarted(logger, session.Id, args.Program, args.Root);
         ActiveChanged?.Invoke(active);
         return session;
@@ -113,7 +117,7 @@ internal sealed partial class SessionRouter(
 
         if (sessionId is not null || continuous())
         {
-            writer.Publish(systemEvent, sessionId);
+            writer.Publish(systemEvent, sessionId, sessionId is { } sid ? _workingDirectories.GetValueOrDefault(sid) : null);
         }
 
         if (finished is not null)

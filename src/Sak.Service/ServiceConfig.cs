@@ -11,7 +11,11 @@ namespace Sak.Service;
 /// </summary>
 /// <param name="OwnerSid">SID пользователя-владельца.</param>
 /// <param name="Mode">Режим наблюдения; по умолчанию только сессии (MOD-01).</param>
-internal sealed record ServiceConfig(string OwnerSid, MonitoringMode Mode = MonitoringMode.Sessions)
+/// <param name="NoisyFolders">Шумные каталоги (FS-04); <c>null</c> — список по умолчанию.</param>
+internal sealed record ServiceConfig(
+    string OwnerSid,
+    MonitoringMode Mode = MonitoringMode.Sessions,
+    IReadOnlyList<Sak.Core.Correlation.NoisyFolderRule>? NoisyFolders = null)
 {
     public static string DataDirectory { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sak");
