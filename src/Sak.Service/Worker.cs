@@ -41,6 +41,7 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         _router = new SessionRouter(_writer, _sessions, () => _monitoring.Mode == MonitoringMode.Continuous, loggers.CreateLogger<SessionRouter>());
         _monitoring = new MonitoringController(_router, new MonitoringPeriods(_database), loggers.CreateLogger<MonitoringController>());
         _router.ActiveChanged += _monitoring.SetActiveSessions;
+        _monitoring.Starting += _router.ClearLive;
         _monitoring.SetMode(_config.Mode);
 
         var pipe = new PipeServer(HandleAsync, _config.OwnerSid, loggers.CreateLogger<PipeServer>());
@@ -67,6 +68,7 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         "monitor" => Monitor(Args<MonitorArgs>(request)),
         "session.start" => await StartSessionAsync(Args<SessionStartArgs>(request)).ConfigureAwait(false),
         "session.get" => GetSession(Args<SessionIdArgs>(request).Id),
+        "processes" => ServiceResponse.Success(new ProcessList(_monitoring.Collecting, _monitoring.Collecting ? _router.LiveProcesses() : [])),
         "sessions.list" => ServiceResponse.Success(_sessions.List(200).Select(Info).ToList()),
         _ => ServiceResponse.Failure($"Неизвестная команда «{request.Command}»."),
     };
@@ -112,7 +114,14 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         _writer.Written,
         _writer.Dropped,
         _monitoring.EventsLost,
-        ServiceConfig.DatabasePath);
+        ServiceConfig.DatabasePath,
+        DatabaseBytes());
+
+    /// <summary>Размер базы с журналом WAL (UI-01: сведения о хранилище).</summary>
+    private static long DatabaseBytes() =>
+        Size(ServiceConfig.DatabasePath) + Size(ServiceConfig.DatabasePath + "-wal");
+
+    private static long Size(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
 
     private ServiceResponse Monitor(MonitorArgs args)
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Sak.Collectors.Processes;
+using Sak.Core.Ipc;
 using Sak.Core.Processes;
 using Sak.UI.Infrastructure;
 
@@ -7,8 +8,17 @@ namespace Sak.UI.ViewModels;
 
 /// <summary>Процесс в дереве раздела «Процессы».</summary>
 /// <param name="unverifiedLink">Связь с родителем взята по PID без проверки времени создания.</param>
-public sealed class ProcessNodeViewModel(ProcessTreeNode node, IReadOnlyList<ProcessNodeViewModel> children, bool unverifiedLink) : ObservableObject
+/// <param name="live">Сведения службы о процессе (командная строка, сессия); <c>null</c> — снимок окна.</param>
+/// <param name="nowUtc">Время снимка: процессы моложе 30 с помечаются как новые.</param>
+public sealed class ProcessNodeViewModel(
+    ProcessTreeNode node,
+    IReadOnlyList<ProcessNodeViewModel> children,
+    bool unverifiedLink,
+    LiveProcess? live = null,
+    DateTime? nowUtc = null) : ObservableObject
 {
+    private static readonly TimeSpan NewFor = TimeSpan.FromSeconds(30);
+
     private bool _isExpanded = true;
     private bool _isSelected;
 
@@ -35,6 +45,16 @@ public sealed class ProcessNodeViewModel(ProcessTreeNode node, IReadOnlyList<Pro
         : "недоступно без прав администратора";
 
     public bool UnverifiedLink { get; } = unverifiedLink && node.Parent is not null;
+
+    /// <summary>Запущен меньше 30 с назад.</summary>
+    public bool IsNew { get; } = nowUtc is { } now && node.Instance.CreatedUtc != ProcessSnapshot.UnknownCreation && now - node.Instance.CreatedUtc < NewFor;
+
+    /// <summary>Процесс сессии наблюдения.</summary>
+    public bool InSession { get; } = live?.SessionId is not null;
+
+    public string CommandLine { get; } = live?.CommandLine ?? "видна, пока служба Sak собирает события";
+
+    public bool HasCommandLine { get; } = live?.CommandLine is not null;
 
     public string Parent => Node.Parent is { } parent
         ? UnverifiedLink

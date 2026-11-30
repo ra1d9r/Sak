@@ -38,11 +38,10 @@
           <ui:SymbolIcon Symbol="Search24" />
         </ui:TextBox.Icon>
       </ui:TextBox>
-      <ui:Button
-        Grid.Column="1"
-        Command="{Binding RefreshCommand}"
-        Content="Обновить"
-        Icon="{ui:SymbolIcon ArrowClockwise24}" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <ui:ToggleSwitch Margin="0,0,12,0" Content="Автообновление" IsChecked="{Binding AutoRefresh}" />
+        <ui:Button Command="{Binding RefreshCommand}" Content="Обновить" Icon="{ui:SymbolIcon ArrowClockwise24}" />
+      </StackPanel>
     </Grid>
 
     <ui:InfoBar
@@ -79,6 +78,18 @@
             <StackPanel Orientation="Horizontal">
               <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" />
               <TextBlock Margin="8,0,0,0" Style="{StaticResource Caption}" Text="{Binding PidText, StringFormat=PID {0}}" />
+              <TextBlock
+                Margin="8,0,0,0"
+                Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                Style="{StaticResource Caption}"
+                Text="новый"
+                Visibility="{Binding IsNew, Converter={StaticResource Visible}}" />
+              <TextBlock
+                Margin="8,0,0,0"
+                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                Style="{StaticResource Caption}"
+                Text="сессия"
+                Visibility="{Binding InSession, Converter={StaticResource Visible}}" />
               <TextBlock
                 Margin="8,0,0,0"
                 Foreground="{DynamicResource SystemFillColorCautionBrush}"
@@ -132,6 +143,9 @@
                 Content="Показать в папке"
                 Icon="{ui:SymbolIcon Folder24}" />
 
+              <TextBlock Style="{StaticResource Caption}" Text="Командная строка" />
+              <TextBox Margin="0,2,0,10" IsReadOnly="True" Text="{Binding CommandLine, Mode=OneWay}" TextWrapping="Wrap" />
+
               <TextBlock Style="{StaticResource Caption}" Text="Запущен" />
               <TextBlock Margin="0,0,0,10" Style="{StaticResource Body}" Text="{Binding Started}" />
               <TextBlock Style="{StaticResource Caption}" Text="Родитель" />
@@ -142,7 +156,7 @@
               <ui:InfoBar
                 Title="Снимок, а не наблюдение"
                 IsClosable="False"
-                IsOpen="True"
+                IsOpen="{Binding HasCommandLine, Converter={x:Static vm:Converters.Not}}"
                 Message="Снимок показывает процессы на момент обновления. Командная строка, файлы и реестр процесса видны при наблюдении (sak probe)."
                 Severity="Informational" />
 

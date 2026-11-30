@@ -26,6 +26,9 @@ internal sealed partial class MonitoringController(
     private string? _periodMode;
     private int _activeSessions;
 
+    /// <summary>Сбор начинается (вызывается до запуска сборщика).</summary>
+    public event Action? Starting;
+
     public MonitoringMode Mode { get; private set; } = MonitoringMode.Sessions;
 
     public bool Paused { get; private set; }
@@ -118,6 +121,7 @@ internal sealed partial class MonitoringController(
 
     private void StartCollector(string mode)
     {
+        Starting?.Invoke();
         var collector = new EtwKernelCollector(sink, SessionName);
         var thread = new Thread(() => RunCollector(collector)) { Name = "Sak ETW", IsBackground = true };
         _collector = collector;
