@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Sak.Core.Processes;
 
@@ -13,6 +14,8 @@ namespace Sak.Core.Processes;
 /// </remarks>
 public readonly record struct ProcessKey
 {
+    // Структура: без явного конструктора JSON создал бы пустой ключ через конструктор по умолчанию.
+    [JsonConstructor]
     public ProcessKey(int pid, DateTime createdUtc)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pid);

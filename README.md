@@ -15,7 +15,6 @@
 | `src/Sak.Cli` | Командная строка `sak` |
 | `src/Sak.UI` | Приложение WPF |
 | `src/Sak.HookBridge` | Мост для хуков ИИ-агентов (`sak-hook`) |
-| `tests/Sak.Tests` | Тесты |
 
 ## Сборка
 
@@ -23,5 +22,4 @@
 
 ```bash
 dotnet build Sak.slnx
-dotnet test Sak.slnx
 ```
