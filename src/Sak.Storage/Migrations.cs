@@ -79,6 +79,25 @@ internal static class Migrations
             );
             CREATE INDEX ix_registry_events_session ON RegistryEvents(session_id, time);
             """),
+        new(2, """
+            -- Каталог приложений (CAT-04, COR-06): одна строка на ключ идентичности.
+            CREATE TABLE Applications (
+                id                INTEGER PRIMARY KEY,
+                source            TEXT    NOT NULL,
+                source_id         TEXT    NOT NULL,
+                install_key       TEXT    NOT NULL DEFAULT '',
+                name              TEXT    NOT NULL,
+                publisher         TEXT,
+                version           TEXT,
+                install_location  TEXT,
+                uninstall_command TEXT,
+                first_seen        INTEGER NOT NULL,
+                last_seen         INTEGER NOT NULL,
+                missing_since     INTEGER,
+                path_missing      INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (source, source_id, install_key)
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

@@ -69,6 +69,9 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         "session.start" => await StartSessionAsync(Args<SessionStartArgs>(request)).ConfigureAwait(false),
         "session.get" => GetSession(Args<SessionIdArgs>(request).Id),
         "processes" => ServiceResponse.Success(new ProcessList(_monitoring.Collecting, _monitoring.Collecting ? _router.LiveProcesses() : [])),
+        "catalog.store" => ServiceResponse.Success(new CatalogStore(_database).Apply(Args<CatalogStoreArgs>(request).Apps, DateTime.UtcNow)),
+        "periods.list" => ServiceResponse.Success(new MonitoringPeriods(_database).List(Args<PeriodsArgs>(request).FromUtc)
+            .Select(p => new PeriodInfo(p.Mode, p.StartedUtc, p.EndedUtc, p.EndReason, p.EventsLost)).ToList()),
         "sessions.list" => ServiceResponse.Success(_sessions.List(200).Select(Info).ToList()),
         _ => ServiceResponse.Failure($"Неизвестная команда «{request.Command}»."),
     };

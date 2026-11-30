@@ -102,3 +102,43 @@ public sealed record ProcessList(bool Collecting, IReadOnlyList<LiveProcess> Pro
 
 /// <summary>Работающий процесс глазами службы: время, путь и командная строка известны и без прав у окна.</summary>
 public sealed record LiveProcess(Processes.ProcessKey Key, int? ParentPid, string? ImagePath, string? CommandLine, Guid? SessionId);
+
+/// <summary>
+/// Приложение каталога для <c>catalog.store</c>. Каталог сканирует окно (HKCU и пакеты MSIX
+/// принадлежат пользователю, а не службе), служба хранит его по ключу идентичности (COR-06).
+/// </summary>
+/// <param name="InstallKey">Путь установки из ключа идентичности; пустая строка, если его нет.</param>
+/// <param name="PathExists">Папка установки существует; <c>null</c>, если папка не указана.</param>
+public sealed record CatalogEntry(
+    string Source,
+    string SourceId,
+    string InstallKey,
+    string Name,
+    string? Publisher,
+    string? Version,
+    string? InstallLocation,
+    string? UninstallCommand,
+    bool? PathExists);
+
+/// <summary>Аргументы <c>catalog.store</c>.</summary>
+public sealed record CatalogStoreArgs(IReadOnlyList<CatalogEntry> Apps);
+
+/// <summary>
+/// Итог повторного сканирования (CAT-04): что появилось, обновилось, исчезло, у кого пропала папка.
+/// </summary>
+public sealed record CatalogUpdate(
+    int Total,
+    int Added,
+    int VersionChanged,
+    int Returned,
+    int Disappeared,
+    int PathMissing,
+    bool FirstScan,
+    IReadOnlyList<string> AddedNames,
+    IReadOnlyList<string> DisappearedNames);
+
+/// <summary>Аргументы <c>periods.list</c>.</summary>
+public sealed record PeriodsArgs(DateTime FromUtc);
+
+/// <summary>Период наблюдения для окна (FS-05).</summary>
+public sealed record PeriodInfo(string Mode, DateTime StartedUtc, DateTime? EndedUtc, string? EndReason, long EventsLost);

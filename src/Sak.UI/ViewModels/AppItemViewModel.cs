@@ -31,6 +31,9 @@ public sealed class AppItemViewModel(InstalledApp app) : ObservableObject
 
     public bool HasInstallLocation => App.InstallLocation is not null;
 
+    /// <summary>Папка установки указана, но её нет на диске (CAT-04).</summary>
+    public bool InstallLocationMissing { get; } = app.InstallLocation is { } location && !System.IO.Directory.Exists(location);
+
     public string InstallDate => Format.Date(App.InstallDate);
 
     public string EstimatedSize => App.EstimatedSizeBytes is { } bytes ? Format.Size(bytes) : "не указан";
