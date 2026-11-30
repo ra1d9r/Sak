@@ -101,6 +101,8 @@ public sealed class SessionReports(SakDatabase database)
                 r.GetString(4),
                 r.IsDBNull(5) ? null : r.GetString(5)));
 
+        var systemStore = new SystemChangeStore(database);
+        var systemChanges = SystemChangeCorrelator.Attribute(systemStore.Changes(id), fileEvents, registryEvents);
         return new SessionReport(
             session,
             processes,
@@ -109,7 +111,11 @@ public sealed class SessionReports(SakDatabase database)
             ChangeCorrelator.Registry(registryEvents),
             noisy,
             intents,
-            EventsLost(connection, session.StartedUtc, session.EndedUtc ?? DateTime.UtcNow));
+            EventsLost(connection, session.StartedUtc, session.EndedUtc ?? DateTime.UtcNow))
+        {
+            SystemChanges = systemChanges,
+            Notes = systemStore.Notes(id),
+        };
     }
 
     private static List<AppRef> Apps(SqliteConnection connection)
