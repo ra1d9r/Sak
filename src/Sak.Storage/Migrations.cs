@@ -154,6 +154,10 @@ internal static class Migrations
                 text       TEXT    NOT NULL
             );
             """),
+        new(5, """
+            -- Решение Sak по действию агента: NULL — разрешено, иначе «blocked: правило: причина» (AGT-13).
+            ALTER TABLE Intents ADD COLUMN decision TEXT;
+            """),
     ];
 
     public static int Latest => All[^1].Version;

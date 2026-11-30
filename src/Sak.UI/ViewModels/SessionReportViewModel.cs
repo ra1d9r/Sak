@@ -86,7 +86,7 @@ public sealed class SessionReportViewModel
         [
             .. report.Intents.Where(i => i.Phase is "pre" or "prompt").Select(i => new IntentRow(
                 i.TimeUtc.ToLocalTime().ToString("T", CultureInfo.CurrentCulture),
-                i.Phase == "prompt" ? "запрос" : i.Tool,
+                i.Phase == "prompt" ? "запрос" : i.Blocked ? $"⛔ {i.Tool}" : i.Tool,
                 i.Summary,
                 commands.TryGetValue(i, out var c) ? c.Effects.Count : 0,
                 commands.TryGetValue(i, out var u) ? u.Undeclared : 0)),

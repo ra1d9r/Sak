@@ -23,11 +23,12 @@ internal static class HookCommands
     {
         var project = new Option<bool>("--project") { Description = "Только для текущей папки (.claude/settings.local.json), а не для всех проектов" };
 
-        var install = new Command("install", "Подключить хуки Sak к Claude Code") { project };
-        install.SetAction(result => Change(result.GetValue(project), add: true));
+        var observe = new Option<bool>("--observe-only") { Description = "Только записывать команды агента, ничего не блокировать" };
+        var install = new Command("install", "Подключить хуки Sak к Claude Code (блокируют действия, нарушающие правила чувствительных зон)") { project, observe };
+        install.SetAction(result => Change(result.GetValue(project), add: true, result.GetValue(observe)));
 
         var uninstall = new Command("uninstall", "Убрать хуки Sak из настроек Claude Code") { project };
-        uninstall.SetAction(result => Change(result.GetValue(project), add: false));
+        uninstall.SetAction(result => Change(result.GetValue(project), add: false, observeOnly: false));
 
         var show = new Command("show", "Показать настройки хуков, которые добавит install");
         show.SetAction(_ =>
@@ -42,8 +43,8 @@ internal static class HookCommands
     }
 
     /// <summary>Команда хука: путь к <c>sak-hook.exe</c> рядом с <c>sak.exe</c>, через «/» — понимают и cmd, и bash.</summary>
-    internal static string HookCommand() =>
-        $"\"{Path.Combine(AppContext.BaseDirectory, "sak-hook.exe").Replace('\\', '/')}\"";
+    internal static string HookCommand(bool observeOnly = false) =>
+        $"\"{Path.Combine(AppContext.BaseDirectory, "sak-hook.exe").Replace('\\', '/')}\"" + (observeOnly ? " --observe-only" : string.Empty);
 
     /// <summary>Добавляет или убирает хуки Sak в объекте настроек. Возвращает, изменилось ли что-то.</summary>
     internal static bool Apply(JsonObject settings, string command, bool add)
@@ -121,7 +122,7 @@ internal static class HookCommands
     private static bool IsSak(JsonNode? entry) =>
         entry is JsonObject o && o["command"]?.GetValue<string>() is { } c && c.Contains(Marker, StringComparison.OrdinalIgnoreCase);
 
-    private static int Change(bool project, bool add)
+    private static int Change(bool project, bool add, bool observeOnly)
     {
         var path = project
             ? Path.Combine(Environment.CurrentDirectory, ".claude", "settings.local.json")
@@ -143,7 +144,7 @@ internal static class HookCommands
             return 1;
         }
 
-        if (!Apply(settings, HookCommand(), add))
+        if (!Apply(settings, HookCommand(observeOnly), add))
         {
             Console.WriteLine(add ? "Хуки уже подключены." : "Хуков Sak в настройках нет.");
             return 0;

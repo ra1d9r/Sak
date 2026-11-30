@@ -157,7 +157,8 @@ public sealed record IntentArgs(
     string Summary,
     string? Details,
     string? WorkingDirectory,
-    IReadOnlyList<Processes.ProcessKey> Ancestors);
+    IReadOnlyList<Processes.ProcessKey> Ancestors,
+    string? Decision = null);
 
 /// <summary>Ответ <c>intent.add</c>: к какой сессии отнесено намерение; <c>null</c> — ни к какой.</summary>
 public sealed record IntentResult(Guid? SessionId);

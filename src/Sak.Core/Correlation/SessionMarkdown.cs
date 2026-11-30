@@ -103,7 +103,7 @@ public static class SessionMarkdown
             var effectsOf = declared.Commands.GroupBy(c => c.Intent).ToDictionary(g => g.Key, g => g.First());
             foreach (var intent in report.Intents.Where(i => i.Phase is "pre" or "prompt"))
             {
-                var tool = intent.Phase == "prompt" ? "запрос пользователя" : intent.Tool;
+                var tool = intent.Phase == "prompt" ? "запрос пользователя" : intent.Blocked ? $"⛔ {intent.Tool} (заблокировано)" : intent.Tool;
                 var (count, bad) = effectsOf.TryGetValue(intent, out var c) ? (c.Effects.Count.ToString(CultureInfo.InvariantCulture), c.Undeclared > 0 ? $"⚠ {c.Undeclared}" : "0") : ("", "");
                 md.AppendLine(CultureInfo.InvariantCulture, $"| {Time(intent.TimeUtc)} | {Escape(tool)} | {Code(intent.Summary)} | {count} | {bad} |");
             }

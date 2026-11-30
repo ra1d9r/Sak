@@ -138,7 +138,8 @@ public static class IntentMatcher
     internal static List<(AgentIntent Intent, DateTime Start, DateTime End)> Windows(SessionReport report)
     {
         var intents = report.Intents.OrderBy(i => i.TimeUtc).ToList();
-        var pre = intents.Where(i => i.Phase == "pre").ToList();
+        // Заблокированное действие не выполнялось — у него нет эффектов и нет окна.
+        var pre = intents.Where(i => i.Phase == "pre" && !i.Blocked).ToList();
         var used = new HashSet<int>();
         var sessionEnd = report.Session.EndedUtc ?? DateTime.MaxValue;
         var windows = new List<(AgentIntent, DateTime, DateTime)>();
