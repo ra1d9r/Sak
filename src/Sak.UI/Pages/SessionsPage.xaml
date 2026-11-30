@@ -232,11 +232,11 @@
                     </ui:ListView.GroupStyle>
                     <ui:ListView.View>
                       <ui:GridView>
-                        <GridViewColumn Width="360" DisplayMemberBinding="{Binding Path}" Header="Путь" />
-                        <GridViewColumn Width="150" DisplayMemberBinding="{Binding What}" Header="Что" />
-                        <GridViewColumn Width="115" CellTemplate="{StaticResource ConfidenceCell}" Header="Класс" />
-                        <GridViewColumn Width="120" DisplayMemberBinding="{Binding Processes}" Header="Процесс" />
-                        <GridViewColumn Width="80" DisplayMemberBinding="{Binding Time}" Header="Время" />
+                        <GridViewColumn Width="230" DisplayMemberBinding="{Binding Path}" Header="Путь" />
+                        <GridViewColumn Width="130" DisplayMemberBinding="{Binding What}" Header="Что" />
+                        <GridViewColumn Width="110" CellTemplate="{StaticResource ConfidenceCell}" Header="Класс" />
+                        <GridViewColumn Width="90" DisplayMemberBinding="{Binding Processes}" Header="Процесс" />
+                        <GridViewColumn Width="75" DisplayMemberBinding="{Binding Time}" Header="Время" />
                       </ui:GridView>
                     </ui:ListView.View>
                   </ui:ListView>
@@ -254,7 +254,7 @@
                       <ui:GridView>
                         <GridViewColumn Width="80" DisplayMemberBinding="{Binding Time}" Header="Время" />
                         <GridViewColumn Width="110" DisplayMemberBinding="{Binding Tool}" Header="Инструмент" />
-                        <GridViewColumn Width="560" DisplayMemberBinding="{Binding Summary}" Header="Что" />
+                        <GridViewColumn Width="420" DisplayMemberBinding="{Binding Summary}" Header="Что" />
                       </ui:GridView>
                     </ui:ListView.View>
                   </ui:ListView>
@@ -284,10 +284,10 @@
                   </ui:ListView.GroupStyle>
                   <ui:ListView.View>
                     <ui:GridView>
-                      <GridViewColumn Width="420" DisplayMemberBinding="{Binding Path}" Header="Ключ" />
-                      <GridViewColumn Width="140" DisplayMemberBinding="{Binding What}" Header="Что" />
-                      <GridViewColumn Width="115" CellTemplate="{StaticResource ConfidenceCell}" Header="Класс" />
-                      <GridViewColumn Width="120" DisplayMemberBinding="{Binding Processes}" Header="Процесс" />
+                      <GridViewColumn Width="260" DisplayMemberBinding="{Binding Path}" Header="Ключ" />
+                      <GridViewColumn Width="130" DisplayMemberBinding="{Binding What}" Header="Что" />
+                      <GridViewColumn Width="110" CellTemplate="{StaticResource ConfidenceCell}" Header="Класс" />
+                      <GridViewColumn Width="90" DisplayMemberBinding="{Binding Processes}" Header="Процесс" />
                     </ui:GridView>
                   </ui:ListView.View>
                 </ui:ListView>

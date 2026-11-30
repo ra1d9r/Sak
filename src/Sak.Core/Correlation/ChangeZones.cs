@@ -51,7 +51,8 @@ public sealed class ChangeZones
         path.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase)
         || path.Length == rootWithSeparator.Length - 1 && rootWithSeparator.StartsWith(path, StringComparison.OrdinalIgnoreCase);
 
-    internal static string WithSeparator(string path)
+    /// <summary>Путь с одним завершающим разделителем.</summary>
+    public static string WithSeparator(string path)
     {
         var trimmed = path.TrimEnd('\\', '/');
         return trimmed + '\\';

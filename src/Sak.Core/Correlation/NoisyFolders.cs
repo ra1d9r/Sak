@@ -49,16 +49,18 @@ public sealed class NoisyFolders
 
         var segments = path.Split('\\');
         string? project = workingDirectory is null ? null : ChangeZones.WithSeparator(workingDirectory);
-        var projectDepth = project is not null && ChangeZones.IsUnder(path, project)
-            ? project.TrimEnd('\\').Split('\\').Length
-            : int.MaxValue;
+        var inProject = project is not null && ChangeZones.IsUnder(path, project);
+        var projectDepth = inProject ? project!.TrimEnd('\\').Split('\\').Length : int.MaxValue;
 
         // Самое раннее совпадение: node_modules\a\node_modules\b сворачивается в первый node_modules.
         for (var i = 0; i < segments.Length - 1; i++)
         {
             foreach (var (rule, projectOnly) in _rules)
             {
-                if (projectOnly && i < projectDepth)
+                // Внутри проекта шумной может быть только папка внутри проекта: если сам проект
+                // лежит, например, в AppData\Local\Temp, его файлы не сворачиваются (D-020).
+                // Правила «только в проекте» вне проекта не действуют.
+                if ((inProject || projectOnly) && i < projectDepth)
                 {
                     continue;
                 }
