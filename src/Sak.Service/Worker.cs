@@ -37,7 +37,7 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         var abandoned = new MonitoringPeriods(_database).CloseAbandoned();
         LogStarted(logger, Version, ServiceConfig.DatabasePath, interrupted, abandoned);
 
-        _writer = new EventWriter(_database, onError: e => LogWriteFailed(logger, e));
+        _writer = new EventWriter(_database, onError: e => LogWriteFailed(logger, e), noisy: new Core.Correlation.NoisyFolders(_config.NoisyFolders));
         _router = new SessionRouter(_writer, _sessions, () => _monitoring.Mode == MonitoringMode.Continuous, loggers.CreateLogger<SessionRouter>());
         _monitoring = new MonitoringController(_router, new MonitoringPeriods(_database), loggers.CreateLogger<MonitoringController>());
         _router.ActiveChanged += _monitoring.SetActiveSessions;
@@ -67,6 +67,9 @@ internal sealed partial class Worker(ILoggerFactory loggers, ILogger<Worker> log
         "status" => ServiceResponse.Success(Status()),
         "monitor" => Monitor(Args<MonitorArgs>(request)),
         "session.start" => await StartSessionAsync(Args<SessionStartArgs>(request)).ConfigureAwait(false),
+        "session.report" => new SessionReports(_database).Build(Args<SessionIdArgs>(request).Id) is { } report
+            ? ServiceResponse.Success(report)
+            : ServiceResponse.Failure("Сессия не найдена."),
         "session.get" => GetSession(Args<SessionIdArgs>(request).Id),
         "processes" => ServiceResponse.Success(new ProcessList(_monitoring.Collecting, _monitoring.Collecting ? _router.LiveProcesses() : [])),
         "catalog.store" => ServiceResponse.Success(new CatalogStore(_database).Apply(Args<CatalogStoreArgs>(request).Apps, DateTime.UtcNow)),

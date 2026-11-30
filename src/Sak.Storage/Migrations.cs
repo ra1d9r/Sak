@@ -98,6 +98,37 @@ internal static class Migrations
                 UNIQUE (source, source_id, install_key)
             );
             """),
+        new(3, """
+            -- Сводки шумных папок (FS-04): вместо отдельных событий. session_id '' — вне сессий.
+            CREATE TABLE FileAggregates (
+                id         INTEGER PRIMARY KEY,
+                folder     TEXT    NOT NULL,
+                process_id INTEGER NOT NULL REFERENCES ProcessInstances(id),
+                session_id TEXT    NOT NULL DEFAULT '',
+                files      INTEGER NOT NULL DEFAULT 0,
+                creates    INTEGER NOT NULL DEFAULT 0,
+                writes     INTEGER NOT NULL DEFAULT 0,
+                renames    INTEGER NOT NULL DEFAULT 0,
+                deletes    INTEGER NOT NULL DEFAULT 0,
+                first      INTEGER NOT NULL,
+                last       INTEGER NOT NULL,
+                UNIQUE (folder, process_id, session_id)
+            );
+            CREATE INDEX ix_file_aggregates_session ON FileAggregates(session_id);
+
+            -- Намерения агентов (AGT-04): инструмент или команда, параметры, время.
+            CREATE TABLE Intents (
+                id         INTEGER PRIMARY KEY,
+                session_id TEXT REFERENCES Sessions(id),
+                time       INTEGER NOT NULL,
+                agent      TEXT    NOT NULL,
+                tool       TEXT    NOT NULL,
+                summary    TEXT    NOT NULL,
+                phase      TEXT    NOT NULL,
+                details    TEXT
+            );
+            CREATE INDEX ix_intents_session ON Intents(session_id, time);
+            """),
     ];
 
     public static int Latest => All[^1].Version;
