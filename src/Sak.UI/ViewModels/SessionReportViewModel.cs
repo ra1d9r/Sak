@@ -122,14 +122,14 @@ public sealed class SessionReportViewModel
         var files = report.Files;
         Summary =
         [
-            new SummaryItem("В рабочем каталоге", files.Count(f => f.Zone == ChangeZone.Project) + report.Noisy.Count(n => n.Zone == ChangeZone.Project)),
-            new SummaryItem("Вне рабочего каталога", files.Count(f => f.Zone == ChangeZone.Outside) + report.Registry.Count(r => r.Zone == ChangeZone.Outside) + report.Noisy.Count(n => n.Zone == ChangeZone.Outside)),
+            new SummaryItem("Проект", files.Count(f => f.Zone == ChangeZone.Project) + report.Noisy.Count(n => n.Zone == ChangeZone.Project)),
+            new SummaryItem("Вне проекта", files.Count(f => f.Zone == ChangeZone.Outside) + report.Registry.Count(r => r.Zone == ChangeZone.Outside) + report.Noisy.Count(n => n.Zone == ChangeZone.Outside)),
             new SummaryItem("Система", files.Count(f => f.Zone == ChangeZone.System) + report.Registry.Count(r => r.Zone == ChangeZone.System) + report.Noisy.Count(n => n.Zone == ChangeZone.System)),
-            new SummaryItem("Системных изменений", report.SystemChanges.Count),
+            new SummaryItem("Системные изменения", report.SystemChanges.Count),
             new SummaryItem("Процессов", report.Processes.Count),
-            new SummaryItem("Команд агента", Intents.Count),
-            new SummaryItem("Незаявленных эффектов", report.Declared.Undeclared.Count()),
-            new SummaryItem("Чувствительные зоны", report.Alerts.Count),
+            new SummaryItem("Команды агента", Intents.Count),
+            new SummaryItem("Незаявленные", report.Declared.Undeclared.Count()),
+            new SummaryItem("Чувств. зоны", report.Alerts.Count),
         ];
         TemporaryNote = report.TemporaryFiles.Count == 0
             ? null

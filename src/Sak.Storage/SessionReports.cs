@@ -51,7 +51,7 @@ public sealed class SessionReports(SakDatabase database)
                 r.IsDBNull(5) ? null : r.GetString(5),
                 r.GetInt64(6) != 0));
 
-        var registryEvents = Read(connection, """
+        var rawRegistryEvents = Read(connection, """
             SELECT g.time, p.pid, p.created, g.operation, g.key_path, g.value_name
             FROM RegistryEvents g JOIN ProcessInstances p ON p.id = g.process_id WHERE g.session_id = $id;
             """, sid, r => new ObservedRegistryEvent(
@@ -61,12 +61,17 @@ public sealed class SessionReports(SakDatabase database)
                 r.GetString(4),
                 r.IsDBNull(5) ? null : r.GetString(5)));
 
+        // Безымянные ключи (D-007) получают имя из снимка системы по имени значения.
+        var systemStore = new SystemChangeStore(database);
+        var snapshotChanges = systemStore.Changes(id);
+        var registryEvents = SystemChangeCorrelator.ResolveUnnamedKeys(rawRegistryEvents, snapshotChanges);
         var zones = new ChangeZones(session.WorkingDirectory);
         var files = ChangeCorrelator.Files(fileEvents, zones);
         var noisy = Read(connection, """
-            SELECT a.folder, a.files, a.creates, a.writes, a.renames, a.deletes, a.first, a.last, p.image_path
+            SELECT a.folder, a.files, a.creates, a.writes, a.renames, a.deletes, a.first, a.last, p.image_path, p.pid, p.created
             FROM FileAggregates a JOIN ProcessInstances p ON p.id = a.process_id WHERE a.session_id = $id;
             """, sid, r => (
+                Key: new ProcessKey(r.GetInt32(9), DbTime.FromDb(r.GetInt64(10))),
                 Folder: r.GetString(0),
                 Files: r.GetInt64(1),
                 Creates: r.GetInt64(2),
@@ -76,6 +81,9 @@ public sealed class SessionReports(SakDatabase database)
                 First: DbTime.FromDb(r.GetInt64(6)),
                 Last: DbTime.FromDb(r.GetInt64(7)),
                 Process: r.IsDBNull(8) ? "?" : Path.GetFileName(r.GetString(8))))
+            .ToList();
+        var noisyTouches = noisy.Select(a => (a.Folder, a.Key, a.First)).ToList();
+        var noisySummaries = noisy
             .GroupBy(a => a.Folder, StringComparer.OrdinalIgnoreCase)
             .Select(g => new NoisyFolderSummary(
                 g.Key,
@@ -102,15 +110,14 @@ public sealed class SessionReports(SakDatabase database)
                 r.IsDBNull(5) ? null : r.GetString(5),
                 r.IsDBNull(6) ? null : r.GetString(6)));
 
-        var systemStore = new SystemChangeStore(database);
-        var systemChanges = SystemChangeCorrelator.Attribute(systemStore.Changes(id), fileEvents, registryEvents);
+        var systemChanges = SystemChangeCorrelator.Attribute(snapshotChanges, fileEvents, registryEvents, noisyTouches);
         var report = new SessionReport(
             session,
             processes,
             [.. files.Where(f => f.Kind != FileChangeKind.Temporary)],
             [.. files.Where(f => f.Kind == FileChangeKind.Temporary)],
             ChangeCorrelator.Registry(registryEvents),
-            noisy,
+            noisySummaries,
             intents,
             EventsLost(connection, session.StartedUtc, session.EndedUtc ?? DateTime.UtcNow))
         {
