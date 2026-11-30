@@ -126,6 +126,37 @@ internal sealed partial class SessionRouter(
         }
     }
 
+    /// <summary>
+    /// Сессия намерения из хука (AGT-04): первый предок процесса хука, входящий в сессию.
+    /// Если по предкам не найдено, а идёт ровно одна сессия с тем же рабочим каталогом — она.
+    /// </summary>
+    public Guid? SessionOf(IReadOnlyList<ProcessKey> ancestors, string? workingDirectory)
+    {
+        lock (_gate)
+        {
+            foreach (var key in ancestors)
+            {
+                if (_scope.TryGetValue(key, out var id))
+                {
+                    return id;
+                }
+            }
+
+            if (workingDirectory is null)
+            {
+                return null;
+            }
+
+            var byFolder = _active.Values
+                .Where(t => string.Equals(
+                    t.Session.WorkingDirectory.TrimEnd('\\'),
+                    workingDirectory.TrimEnd('\\'),
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            return byFolder.Count == 1 ? byFolder[0].Session.Id : null;
+        }
+    }
+
     /// <summary>Работающие процессы по событиям сборщика (UI-03); верны, пока идёт сбор.</summary>
     public IReadOnlyList<LiveProcess> LiveProcesses() => [.. _live.Values];
 
