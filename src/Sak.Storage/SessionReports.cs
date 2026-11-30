@@ -92,14 +92,15 @@ public sealed class SessionReports(SakDatabase database)
             .ToList();
 
         var intents = Read(connection, """
-            SELECT time, agent, tool, summary, phase, details FROM Intents WHERE session_id = $id ORDER BY time;
+            SELECT time, agent, tool, summary, phase, details, decision FROM Intents WHERE session_id = $id ORDER BY time;
             """, sid, r => new AgentIntent(
                 DbTime.FromDb(r.GetInt64(0)),
                 r.GetString(1),
                 r.GetString(2),
                 r.GetString(3),
                 r.GetString(4),
-                r.IsDBNull(5) ? null : r.GetString(5)));
+                r.IsDBNull(5) ? null : r.GetString(5),
+                r.IsDBNull(6) ? null : r.GetString(6)));
 
         var systemStore = new SystemChangeStore(database);
         var systemChanges = SystemChangeCorrelator.Attribute(systemStore.Changes(id), fileEvents, registryEvents);

@@ -169,6 +169,20 @@ public static class SensitiveRules
             }
         }
 
+        foreach (var blocked in report.Intents.Where(i => i.Blocked))
+        {
+            var parts = blocked.Decision!.Split(':', 3, StringSplitOptions.TrimEntries);
+            alerts.Add(new SensitiveAlert(
+                $"blocked-{(parts.Length > 1 ? parts[1] : "rule")}",
+                "Заблокировано Sak",
+                AlertSeverity.Critical,
+                blocked.Summary,
+                parts.Length > 2 ? $"заблокировано: {parts[2]}" : "заблокировано",
+                "агент (до выполнения)",
+                blocked.TimeUtc,
+                $"{blocked.Tool}: {blocked.Summary}"));
+        }
+
         foreach (var p in report.Processes)
         {
             var line = (p.CommandLine ?? string.Empty).ToLowerInvariant() + ' ';

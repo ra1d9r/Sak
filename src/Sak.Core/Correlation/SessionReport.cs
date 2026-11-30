@@ -65,4 +65,8 @@ public sealed record NoisyFolderSummary(
 /// <param name="Tool">Инструмент агента: Bash, Edit, Write, …</param>
 /// <param name="Summary">Главный параметр: команда, путь файла.</param>
 /// <param name="Phase">pre — до выполнения, post — после.</param>
-public sealed record AgentIntent(DateTime TimeUtc, string Agent, string Tool, string Summary, string Phase, string? Details);
+/// <param name="Decision">Решение Sak по действию: <c>null</c> — разрешено, иначе «blocked: правило: причина» (AGT-13).</param>
+public sealed record AgentIntent(DateTime TimeUtc, string Agent, string Tool, string Summary, string Phase, string? Details, string? Decision = null)
+{
+    public bool Blocked => Decision?.StartsWith("blocked", StringComparison.Ordinal) == true;
+}

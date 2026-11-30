@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Sak.Core.Correlation;
 using Sak.Core.Ipc;
 
 namespace Sak.HookBridge;
@@ -11,8 +12,12 @@ namespace Sak.HookBridge;
 /// своих предков — по ней служба находит сессию.
 /// </summary>
 /// <remarks>
-/// Мост никогда не мешает агенту: код выхода всегда 0, ошибки — только в stderr, ожидание
-/// службы — не дольше секунды. Блокировка опасных действий — отдельная задача (AGT-13).
+/// <para>Перед инструментом мост проверяет действие политикой чувствительных зон (AGT-13,
+/// <see cref="HookPolicy"/>) прямо здесь, без службы: защита работает, даже если служба
+/// остановлена. Нарушение → код выхода 2 и причина в stderr: Claude Code отменяет инструмент и
+/// передаёт причину агенту. С ключом <c>--observe-only</c> нарушение только записывается.</para>
+/// <para>Во всём остальном мост не мешает агенту: код выхода 0, ошибки — только в stderr,
+/// ожидание службы — 150 мс.</para>
 /// </remarks>
 internal static class Program
 {
@@ -22,10 +27,15 @@ internal static class Program
     /// </summary>
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(150);
 
-    private static async Task<int> Main()
+    /// <summary>Код выхода, по которому Claude Code отменяет инструмент и передаёт stderr агенту.</summary>
+    private const int BlockExitCode = 2;
+
+    private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        var observeOnly = args.Contains("--observe-only");
         var timer = Stopwatch.StartNew();
+        var verdict = HookVerdict.Allow;
         try
         {
             var payload = await Console.In.ReadToEndAsync().ConfigureAwait(false);
@@ -34,14 +44,37 @@ internal static class Program
                 return 0;
             }
 
-            var args = intent with { Ancestors = ProcessChain.Ancestors(Environment.ProcessId, depth: 8) };
-            await new ServiceClient(ConnectTimeout).SendAsync("intent.add", args).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            if (intent.Phase == "pre")
+            {
+                var (tool, text) = HookIntent.PolicyInput(payload);
+                verdict = HookPolicy.Evaluate(tool, text, intent.WorkingDirectory ?? Environment.CurrentDirectory);
+            }
+
+            var decision = verdict.Block ? $"{(observeOnly ? "observed" : "blocked")}: {verdict.Rule}: {verdict.Reason}" : null;
+            var request = intent with { Ancestors = ProcessChain.Ancestors(Environment.ProcessId, depth: 8), Decision = decision };
+            try
+            {
+                await new ServiceClient(ConnectTimeout).SendAsync("intent.add", request).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Служба недоступна — блокировка всё равно действует.
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                await Console.Error.WriteLineAsync($"[sak-hook] намерение не передано: {e.Message} ({timer.ElapsedMilliseconds} мс)").ConfigureAwait(false);
+            }
         }
 #pragma warning disable CA1031 // Мост не должен ломать работу агента ни при какой ошибке.
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            await Console.Error.WriteLineAsync($"[sak-hook] намерение не передано: {e.Message} ({timer.ElapsedMilliseconds} мс)").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync($"[sak-hook] ошибка: {e.Message}").ConfigureAwait(false);
+            return 0;
+        }
+
+        if (verdict.Block && !observeOnly)
+        {
+            await Console.Error.WriteLineAsync(HookPolicy.Message(verdict)).ConfigureAwait(false);
+            return BlockExitCode;
         }
 
         return 0;
@@ -85,6 +118,28 @@ internal static class HookIntent
         var tool = Text(root, "tool_name") ?? "?";
         var input = root.TryGetProperty("tool_input", out var i) && i.ValueKind == JsonValueKind.Object ? i : default;
         return new IntentArgs(nowUtc, "claude-code", phase, tool, Truncate(Summary(tool, input), MaxSummary), Details(input), cwd, []);
+    }
+
+    /// <summary>Инструмент и полный текст для политики: команда оболочки или пути и шаблоны файловых инструментов.</summary>
+    internal static (string Tool, string Text) PolicyInput(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var tool = Text(root, "tool_name") ?? "?";
+        if (!root.TryGetProperty("tool_input", out var input) || input.ValueKind != JsonValueKind.Object)
+        {
+            return (tool, string.Empty);
+        }
+
+        string[] keys = tool switch
+        {
+            "Bash" or "PowerShell" => ["command"],
+            "Edit" or "Write" or "Read" or "MultiEdit" => ["file_path"],
+            "NotebookEdit" => ["notebook_path"],
+            "Glob" or "Grep" => ["path", "pattern"],
+            _ => [],
+        };
+        return (tool, string.Join(' ', keys.Select(k => Text(input, k)).OfType<string>()));
     }
 
     internal static string Summary(string tool, JsonElement input)

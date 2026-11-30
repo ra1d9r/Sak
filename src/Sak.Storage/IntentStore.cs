@@ -11,8 +11,8 @@ public sealed class IntentStore(SakDatabase database)
         using var connection = database.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Intents (session_id, time, agent, tool, summary, phase, details)
-            VALUES ($session, $time, $agent, $tool, $summary, $phase, $details);
+            INSERT INTO Intents (session_id, time, agent, tool, summary, phase, details, decision)
+            VALUES ($session, $time, $agent, $tool, $summary, $phase, $details, $decision);
             """;
         command.Parameters.AddWithValue("$session", DbTime.Null(sessionId?.ToString()));
         command.Parameters.AddWithValue("$time", DbTime.ToDb(intent.TimeUtc));
@@ -21,6 +21,7 @@ public sealed class IntentStore(SakDatabase database)
         command.Parameters.AddWithValue("$summary", intent.Summary);
         command.Parameters.AddWithValue("$phase", intent.Phase);
         command.Parameters.AddWithValue("$details", DbTime.Null(intent.Details));
+        command.Parameters.AddWithValue("$decision", DbTime.Null(intent.Decision));
         command.ExecuteNonQuery();
     }
 }
